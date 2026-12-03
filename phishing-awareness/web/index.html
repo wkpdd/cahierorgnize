@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Phishing Awareness Trainer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo">🛡️</div>
+        <div>
+          <h1>Phishing Awareness</h1>
+          <p>Defensive training · offline</p>
+        </div>
+      </div>
+      <nav class="nav" id="nav">
+        <button data-view="home" class="active"><span class="ico">🏠</span> Home</button>
+        <button data-view="anatomy"><span class="ico">🧩</span> Attack anatomy</button>
+        <button data-view="quiz"><span class="ico">🎯</span> Spot the phish</button>
+        <button data-view="cheatsheet"><span class="ico">📋</span> Parent's guide</button>
+        <button data-view="about"><span class="ico">ℹ️</span> About &amp; ethics</button>
+      </nav>
+      <div class="safety-badge">
+        <b>Safe by design.</b> This tool captures <b>nothing</b>, stores nothing,
+        and makes no internet connections. Every "login" here is an inert mock-up.
+      </div>
+    </aside>
+
+    <main class="main" id="main"><!-- views render here --></main>
+  </div>
+
+  <script src="content.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
