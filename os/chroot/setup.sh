@@ -198,16 +198,26 @@ put("ksplashrc][KSplash", "Theme", "org.osbrand.desktop")
 with open(p, "w") as f:
     c.write(f, space_around_delimiters=False)
 PY
-# Start-menu button shows the logo
-for layout in "$lnf"/contents/layouts/*.js "$lnf"/contents/layouts/org.kde.plasma.desktop-layout.js; do
+# Start-menu button shows the logo. Plasma builds the default panel from this template
+# (the look-and-feel layout just loads it), where the menu is added without a variable.
+tpl=/usr/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js
+if [[ -f $tpl || -f $tpl.ubuntu ]]; then
+  divert "$tpl"
+  [[ -f $tpl ]] || cp -a "$tpl.ubuntu" "$tpl"
+fi
+for layout in "$tpl" "$lnf"/contents/layouts/*.js; do
   [[ -f $layout ]] || continue
   grep -q 'os-brand-logo' "$layout" && continue
   python3 - "$layout" <<'PY'
 import re, sys
 p = sys.argv[1]
 s = open(p).read()
-s2 = re.sub(r'(var\s+(\w+)\s*=\s*panel\.addWidget\("org\.kde\.plasma\.kickoff"\);?)',
-            r'\1\n\2.currentConfigGroup = ["General"];\n\2.writeConfig("icon", "os-brand-logo");', s, count=1)
+def add_icon(m):
+    name = m.group(1) or "osBrandMenu"
+    return (f'var {name} = panel.addWidget("org.kde.plasma.kickoff");\n'
+            f'{name}.currentConfigGroup = ["General"];\n'
+            f'{name}.writeConfig("icon", "os-brand-logo");')
+s2 = re.sub(r'(?:var\s+(\w+)\s*=\s*)?panel\.addWidget\("org\.kde\.plasma\.kickoff"\);?', add_icon, s, count=1)
 open(p, "w").write(s2)
 PY
 done

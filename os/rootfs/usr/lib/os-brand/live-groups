@@ -1,8 +1,35 @@
 #!/bin/sh
-# Live session only: give the live user the same groups an installed user gets.
+# Live session only (runs at boot, before the login screen).
 . /etc/casper.conf 2>/dev/null || exit 0
 id "$USERNAME" >/dev/null 2>&1 || exit 0
+
+# The live user gets the same groups an installed user gets.
 for g in docker libvirt kvm dialout lp lpadmin plugdev; do
   getent group "$g" >/dev/null && usermod -aG "$g" "$USERNAME"
 done
+
+# Someone trying the system or running the installer must not be locked out or
+# put to sleep. These files live in the live session's RAM overlay only: the
+# installed system keeps the normal screen lock and power settings.
+cat >>/etc/xdg/kscreenlockerrc <<'EOF'
+
+[Daemon]
+Autolock=false
+LockOnResume=false
+EOF
+cat >/etc/xdg/powerdevilrc <<'EOF'
+[AC][Display]
+DimDisplayWhenIdle=false
+TurnOffDisplayWhenIdle=false
+
+[AC][SuspendAndShutdown]
+AutoSuspendAction=0
+
+[Battery][Display]
+DimDisplayWhenIdle=false
+TurnOffDisplayWhenIdle=false
+
+[Battery][SuspendAndShutdown]
+AutoSuspendAction=0
+EOF
 exit 0

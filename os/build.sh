@@ -4,7 +4,8 @@
 #
 #   sudo os/build.sh                 build (resumes after the last finished stage)
 #   sudo os/build.sh --clean         start from zero
-#   sudo os/build.sh --from system   redo from a stage: bootstrap | system | iso
+#   sudo os/build.sh --from system   redo from a stage: bootstrap | system | apps | iso
+#   sudo os/build.sh --from apps     ship a new version of your apps (Hangar): minutes, not hours
 #   sudo os/build.sh --only system   run just one stage
 #   os/build.sh --docker [...]       build inside a Docker container (any Linux, or
 #                                    Windows with Docker Desktop + WSL2): no other tools needed
@@ -24,9 +25,9 @@ CHROOT="$WORK/chroot"
 ISO_TREE="$WORK/iso"
 OUT="${OUT_DIR:-$OS_DIR/out}"
 ISO_NAME="${BRAND_ID}-${BRAND_VERSION}-amd64.iso"
-STAGES=(bootstrap system iso)
+STAGES=(bootstrap system apps iso)
 HOST_PACKAGES=(debootstrap squashfs-tools xorriso grub-pc-bin grub-common mtools dosfstools
-  librsvg2-bin python3 fonts-dejavu-core fonts-noto-core zstd rsync ca-certificates)
+  librsvg2-bin imagemagick python3 fonts-dejavu-core fonts-noto-core zstd rsync ca-certificates git)
 
 if [[ -t 1 ]]; then B=$'\e[1m' G=$'\e[32m' R=$'\e[31m' C=$'\e[36m' N=$'\e[0m'; else B='' G='' R='' C='' N=''; fi
 say() { printf '\n%s==> %s%s\n' "$C$B" "$*" "$N"; }
@@ -68,6 +69,13 @@ run_in_docker() {
   # a Linux system). Only the finished ISO lands in the project folder (or OUT_DIR).
   local out_host=${OUT_DIR:-$OS_DIR/out}
   mkdir -p "$out_host"
+  # Hangar from a local folder: hand that folder to the container, read-only.
+  if [[ -n ${HANGAR_SOURCE:-} && -d $HANGAR_SOURCE ]]; then
+    env_args+=(-v "$(readlink -f "$HANGAR_SOURCE"):/hangar-src:ro" -e HANGAR_SOURCE=/hangar-src
+      -e "HANGAR_SOURCE_LABEL=$HANGAR_SOURCE")
+  else
+    env_args+=(-e "HANGAR_SOURCE=${HANGAR_SOURCE:-}")
+  fi
   exec docker run --rm --privileged --network host "${env_args[@]}" \
     -v "$REPO_DIR:/src" -v "${BRAND_ID}-build-work:/work" -v "$out_host:/out" \
     -e WORK_DIR=/work -e OUT_DIR=/out ${BUILD_EXTRA_CA:+-e BUILD_EXTRA_CA="$BUILD_EXTRA_CA"} \
@@ -164,7 +172,7 @@ cleanup() {
 
 # ------------------------------------------------------------------ stages
 stage_bootstrap() {
-  say "stage 1/3: minimal Ubuntu $UBUNTU_VERSION ($UBUNTU_SUITE)"
+  say "stage 1/4: minimal Ubuntu $UBUNTU_VERSION ($UBUNTU_SUITE)"
   umount_chroot
   rm -rf "$CHROOT"
   mkdir -p "$CHROOT"
@@ -199,7 +207,7 @@ PY
 }
 
 stage_system() {
-  say "stage 2/3: the complete system (desktop, installer, apps, branding)"
+  say "stage 2/4: the complete system (desktop, installer, apps, branding)"
   [[ -x $CHROOT/usr/bin/apt-get ]] || die "no base system: run with --from bootstrap"
 
   local stage="$WORK/stage-files"
@@ -222,8 +230,61 @@ stage_system() {
   umount_chroot
 }
 
+snapshot_hangar() { # snapshot_hangar DEST: Hangar's source, from a local folder or a Git URL[#branch]
+  local dest=$1 src=$HANGAR_SOURCE
+  rm -rf "$dest"
+  mkdir -p "$dest"
+  if [[ -d $src ]]; then
+    local g=(git -c safe.directory='*' -C "$src")
+    if "${g[@]}" rev-parse --git-dir >/dev/null 2>&1; then
+      # The working copy as it is now: committed and new files, never what git ignores
+      # (node_modules, dist, secrets), nor its tests and development notes.
+      "${g[@]}" ls-files -z --cached --others --exclude-standard |
+        grep -zvE '^(\.claude|\.github|test|docs|cpod/test)/' |
+        rsync -a --from0 --files-from=- --ignore-missing-args "$src/" "$dest/"
+      local dirty=""
+      [[ -n $("${g[@]}" status --porcelain) ]] && dirty=", plus uncommitted changes"
+      printf '%s (branch %s, commit %s%s)\n' "${HANGAR_SOURCE_LABEL:-$src}" "$("${g[@]}" branch --show-current)" \
+        "$("${g[@]}" rev-parse --short HEAD)" "$dirty" >"$dest/.os-build-source"
+    else
+      rsync -a --exclude node_modules --exclude dist --exclude .git "$src/" "$dest/"
+      echo "${HANGAR_SOURCE_LABEL:-$src}" >"$dest/.os-build-source"
+    fi
+  elif [[ $src == *://* || $src == git@* ]]; then
+    local url=${src%%#*} ref=""
+    [[ $src == *#* ]] && ref=${src#*#}
+    rmdir "$dest"
+    git clone -q --depth 1 ${ref:+--branch "$ref"} "$url" "$dest"
+    printf '%s (commit %s)\n' "$src" "$(git -C "$dest" rev-parse --short HEAD)" >"$dest/.os-build-source"
+    rm -rf "$dest/.git"
+  else
+    die "HANGAR_SOURCE=$src is neither a folder nor a Git URL"
+  fi
+  [[ -f $dest/package.json && -f $dest/main.js ]] || die "HANGAR_SOURCE=$src does not look like Hangar (no package.json or main.js)"
+  printf '  Hangar from %s\n' "$(cat "$dest/.os-build-source")"
+}
+
+stage_apps() {
+  say "stage 3/4: your apps (code-server, Hangar)"
+  [[ -x $CHROOT/usr/bin/calamares ]] || die "the system is not complete: run with --from system"
+  local stage="$WORK/apps-files"
+  rm -rf "$stage"
+  mkdir -p "$stage"
+  cp "$OS_DIR/chroot/apps.sh" "$stage/"
+  [[ -n ${HANGAR_SOURCE:-} ]] && snapshot_hangar "$stage/hangar"
+
+  rm -rf "$CHROOT/tmp/build"
+  cp -a "$stage" "$CHROOT/tmp/build"
+  mount_chroot
+  install_build_ca
+  in_chroot bash /tmp/build/apps.sh
+  remove_build_ca
+  rm -rf "$CHROOT/tmp/build"
+  umount_chroot
+}
+
 stage_iso() {
-  say "stage 3/3: the ISO"
+  say "stage 4/4: the ISO"
   [[ -x $CHROOT/usr/bin/calamares ]] || die "the system is not complete: run with --from system"
   assert_no_build_ca
   umount_chroot

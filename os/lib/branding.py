@@ -152,7 +152,8 @@ def grub_theme(dest, logo_png):
     bg = f"{OUT}/src/grub-bg.svg"
     write(bg, wallpaper_svg(1920, 1080, darker=0.35))
     png(bg, f"{dest}/background.png", 1920, 1080)
-    shutil.copy(logo_png, f"{dest}/logo.png")
+    # GRUB draws images at their own size: give it the logo at exactly the 96 px the theme lays out.
+    png(f"{OUT}/logo.svg", f"{dest}/logo.png", 96, 96)
     # 9-slice highlight for the selected menu entry
     sel = mix(ACCENT, DARK, 0.15)
     for part in ("c", "n", "s", "e", "w", "ne", "nw", "se", "sw"):

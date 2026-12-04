@@ -7,7 +7,13 @@ mod=$cal/modules
 br=$cal/branding/os-brand
 
 # Keep our versions of the package's files through upgrades of calamares-settings-*.
-divert() { dpkg-divert --quiet --local --rename --add --divert "$1.kubuntu" "$1" || true; cp -a "$1.kubuntu" "$1"; }
+divert() {
+  dpkg-divert --quiet --local --rename --add --divert "$1.kubuntu" "$1" || true
+  cp -a "$1.kubuntu" "$1"
+  # Calamares' YAML reader accepts tabs between a key and its value (Kubuntu's
+  # welcome.conf has one); Python's, used below to edit these files, does not.
+  if [[ $1 == *.conf ]]; then sed -i 's/\t/ /g' "$1"; fi
+}
 for f in $cal/settings.conf $mod/packages.conf $mod/users.conf $mod/partition.conf $mod/welcome.conf \
   $mod/automirror.conf $mod/before_bootloader_context.conf /usr/bin/calamares-launch-normal; do
   divert "$f"
@@ -95,8 +101,12 @@ EOF
 # Launcher: the live user name is ours, not "kubuntu".
 sed -i "s/sudo -H -u kubuntu firefox/sudo -H -u $BRAND_ID firefox/" /usr/bin/calamares-launch-normal
 sed -i 's#^Exec=.*#Exec=sudo /usr/bin/calamares-launch-normal#' /usr/share/applications/os-brand-install.desktop
-# Kubuntu's own "Install Kubuntu" launchers stay hidden
-for f in /usr/share/applications/kubuntu-calamares.desktop /usr/share/applications/calamares-launch-oem.desktop; do
+# Kubuntu's own "Install Kubuntu" launcher goes: at boot casper copies it onto the
+# live desktop whenever the file exists, hidden or not. Diverted, so upgrades keep it away.
+f=/usr/share/applications/kubuntu-calamares.desktop
+dpkg-divert --quiet --local --rename --add --divert "$f.kubuntu" "$f" || true
+rm -f "$f"
+for f in /usr/share/applications/calamares-launch-oem.desktop; do
   [[ -f $f ]] && { divert "$f"; printf 'NoDisplay=true\nHidden=true\n' >>"$f"; }
 done
 
