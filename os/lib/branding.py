@@ -71,7 +71,7 @@ def logo_svg():
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="{ACCENT}"/><stop offset="1" stop-color="{ACCENT2}"/>
+      <stop offset="0" stop-color="{ACCENT}"/><stop offset="1" stop-color="{mix(ACCENT, DARK, 0.45)}"/>
     </linearGradient>
     <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ffffff" stop-opacity=".28"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/>
@@ -105,7 +105,55 @@ def wordmark_svg(logo_file, color, subtitle=None):
 
 
 # ---------------------------------------------------------------- wallpaper
+SAND = "#E8D9BE"
+# An eight-pointed star (khatam), drawn as a faint lattice in the sky.
+STAR = "M36 14 L42 28 L58 30 L46 40 L50 56 L36 48 L22 56 L26 40 L14 30 L30 28 Z"
+DUNES = ["M0 640 C 220 590, 420 600, 640 640 S 1060 700, 1440 610",
+         "M0 720 C 260 680, 520 700, 760 740 S 1180 790, 1440 720",
+         "M0 810 C 300 780, 640 800, 900 830 S 1260 860, 1440 820"]
+
+
+def oasis_svg(w, h, day=False, darker=0.0):
+    """The Oasis wallpaper: a desert night (or day) over dunes. Drawn on a 1440x900 board, scaled to fill."""
+    if day:
+        sky = ["#E7F1EE", "#F4EEE3", "#EFE3CF"]
+        dunes = ["#EAD9BC", "#E2CCA8", "#D9BF95"]
+        star, star_op, edge, edge_op = mix(ACCENT, DARK, 0.5), 0.06, mix(ACCENT, DARK, 0.5), 0.10
+        glow = f'<radialGradient id="glow" cx=".78" cy=".24" r=".35"><stop offset="0" stop-color="{ACCENT2}" stop-opacity=".30"/><stop offset="1" stop-color="{ACCENT2}" stop-opacity="0"/></radialGradient>'
+        sky_body = f'<circle cx="1124" cy="214" r="40" fill="{mix(ACCENT2, "#ffffff", 0.35)}"/>'
+    else:
+        sky = [mix(DARK, "#000000", 0.45 + darker), mix(mix(DARK, ACCENT, 0.05), "#000000", darker),
+               mix(mix(DARK, ACCENT, 0.12), "#000000", darker)]
+        dunes = [mix(mix(DARK, ACCENT, d), "#000000", darker) for d in (0.06, 0.10, 0.16)]
+        star, star_op, edge, edge_op = ACCENT, 0.07, SAND, 0.09
+        glow = f'<radialGradient id="glow" cx=".76" cy=".68" r=".42"><stop offset="0" stop-color="{ACCENT2}" stop-opacity="{0.42 * (1 - darker):.2f}"/><stop offset=".45" stop-color="{ACCENT2}" stop-opacity=".10"/><stop offset="1" stop-color="{ACCENT2}" stop-opacity="0"/></radialGradient>'
+        # a crescent moon: the sand disc with a sky-coloured disc over it
+        sky_body = (f'<circle cx="1120" cy="196" r="34" fill="{SAND}" fill-opacity=".85"/>'
+                    f'<circle cx="1134" cy="188" r="30" fill="{mix(sky[0], sky[1], 0.4)}"/>')
+    hills = "".join(f'<path d="{d} L1440 900 L0 900 Z" fill="{c}"/>' for d, c in zip(DUNES, dunes))
+    ridges = "".join(f'<path d="{d}" fill="none" stroke="{edge}" stroke-opacity="{edge_op}" stroke-width="1.2"/>'
+                     for d in DUNES[:2])
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" width="{w}" height="{h}">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="{sky[0]}"/><stop offset=".55" stop-color="{sky[1]}"/><stop offset="1" stop-color="{sky[2]}"/>
+    </linearGradient>
+    {glow}
+    <pattern id="khatam" width="72" height="72" patternUnits="userSpaceOnUse">
+      <path d="{STAR}" fill="none" stroke="{star}" stroke-opacity="{star_op}" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1440" height="900" fill="url(#sky)"/>
+  <rect width="1440" height="560" fill="url(#khatam)"/>
+  <rect width="1440" height="900" fill="url(#glow)"/>
+  {sky_body}
+  {hills}
+  {ridges}
+</svg>"""
+
+
 def wallpaper_svg(w, h, seed=7, darker=0.0):
+    """The older wave wallpaper, kept for anyone who switches back (not used by default)."""
     rnd = random.Random(seed)
     base = mix(DARK, "#000000", darker)
     waves = []
@@ -150,7 +198,7 @@ def wallpaper_svg(w, h, seed=7, darker=0.0):
 def grub_theme(dest, logo_png):
     os.makedirs(dest, exist_ok=True)
     bg = f"{OUT}/src/grub-bg.svg"
-    write(bg, wallpaper_svg(1920, 1080, darker=0.35))
+    write(bg, oasis_svg(1920, 1080, darker=0.30))
     png(bg, f"{dest}/background.png", 1920, 1080)
     # GRUB draws images at their own size: give it the logo at exactly the 96 px the theme lays out.
     png(f"{OUT}/logo.svg", f"{dest}/logo.png", 96, 96)
@@ -220,11 +268,15 @@ def main():
         subprocess.run(["convert", f"{custom}/wallpaper.png", "-resize", "1920x1080^", "-gravity", "center",
                         "-extent", "1920x1080", f"{OUT}/wallpaper-1920x1080.png"], check=True)
     else:
-        write(f"{OUT}/src/wallpaper.svg", wallpaper_svg(3840, 2160))
+        write(f"{OUT}/src/wallpaper.svg", oasis_svg(3840, 2160))
         png(f"{OUT}/src/wallpaper.svg", f"{OUT}/wallpaper-3840x2160.png", 3840, 2160)
         png(f"{OUT}/src/wallpaper.svg", f"{OUT}/wallpaper-1920x1080.png", 1920, 1080)
+    # Daytime version, for the Oasis Day theme (`h47 theme day`)
+    write(f"{OUT}/src/wallpaper-day.svg", oasis_svg(3840, 2160, day=True))
+    png(f"{OUT}/src/wallpaper-day.svg", f"{OUT}/wallpaper-day-3840x2160.png", 3840, 2160)
+    png(f"{OUT}/src/wallpaper-day.svg", f"{OUT}/wallpaper-day-1920x1080.png", 1920, 1080)
     # Login / lock screen: the same picture, a little darker so text reads well
-    write(f"{OUT}/src/login.svg", wallpaper_svg(3840, 2160, darker=0.25))
+    write(f"{OUT}/src/login.svg", oasis_svg(3840, 2160, darker=0.25))
     if os.path.isfile(f"{custom}/wallpaper.png"):
         shutil.copy(f"{OUT}/wallpaper-3840x2160.png", f"{OUT}/login-3840x2160.png")
     else:

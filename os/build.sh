@@ -26,6 +26,13 @@ ISO_TREE="$WORK/iso"
 OUT="${OUT_DIR:-$OS_DIR/out}"
 ISO_NAME="${BRAND_ID}-${BRAND_VERSION}-amd64.iso"
 STAGES=(bootstrap system apps iso)
+# Your apps, built in stage "apps": name;config variable;files to keep;files to leave out;must exist
+# (keep/leave out: regular expressions on paths inside the source; empty = all / none)
+APPS=(
+  'hangar;HANGAR_SOURCE;;^(\.claude|\.github|test|docs|cpod/test)/;package.json main.js'
+  'tasks;TASKS_SOURCE;^(linux|windows/Tasks\.Core|i18n)/;/(bin|obj)/;linux/Tasks.Linux windows/Tasks.Core'
+  'invoices;INVOICES_SOURCE;^client/;^client/src-tauri/(target|gen)/;client/package.json client/src-tauri/tauri.conf.json'
+)
 HOST_PACKAGES=(debootstrap squashfs-tools xorriso grub-pc-bin grub-common mtools dosfstools
   librsvg2-bin imagemagick python3 fonts-dejavu-core fonts-noto-core zstd rsync ca-certificates git)
 
@@ -69,13 +76,17 @@ run_in_docker() {
   # a Linux system). Only the finished ISO lands in the project folder (or OUT_DIR).
   local out_host=${OUT_DIR:-$OS_DIR/out}
   mkdir -p "$out_host"
-  # Hangar from a local folder: hand that folder to the container, read-only.
-  if [[ -n ${HANGAR_SOURCE:-} && -d $HANGAR_SOURCE ]]; then
-    env_args+=(-v "$(readlink -f "$HANGAR_SOURCE"):/hangar-src:ro" -e HANGAR_SOURCE=/hangar-src
-      -e "HANGAR_SOURCE_LABEL=$HANGAR_SOURCE")
-  else
-    env_args+=(-e "HANGAR_SOURCE=${HANGAR_SOURCE:-}")
-  fi
+  # Apps from local folders: hand each folder to the container, read-only.
+  local app var
+  for app in "${APPS[@]}"; do
+    var=${app#*;}; var=${var%%;*}
+    if [[ -n ${!var:-} && -d ${!var} ]]; then
+      env_args+=(-v "$(readlink -f "${!var}"):/app-src/${app%%;*}:ro" -e "$var=/app-src/${app%%;*}"
+        -e "${var}_LABEL=${!var}")
+    else
+      env_args+=(-e "$var=${!var:-}")
+    fi
+  done
   exec docker run --rm --privileged --network host "${env_args[@]}" \
     -v "$REPO_DIR:/src" -v "${BRAND_ID}-build-work:/work" -v "$out_host:/out" \
     -e WORK_DIR=/work -e OUT_DIR=/out ${BUILD_EXTRA_CA:+-e BUILD_EXTRA_CA="$BUILD_EXTRA_CA"} \
@@ -106,7 +117,7 @@ mount_chroot() {
 }
 umount_chroot() {
   local m
-  for m in run sys proc dev/pts dev; do
+  for m in var/cache/os-build run sys proc dev/pts dev; do
     mountpoint -q "$CHROOT/$m" && umount -l "$CHROOT/$m" || true
   done
 }
@@ -118,7 +129,8 @@ chroot_env() {
   echo DEBIAN_FRONTEND=noninteractive
   for v in BRAND_NAME BRAND_ID BRAND_VERSION BRAND_CODENAME BRAND_TAGLINE BRAND_URL BRAND_ACCENT \
     BRAND_ACCENT2 BRAND_DARK UBUNTU_SUITE UBUNTU_VERSION UBUNTU_MIRROR UBUNTU_SECURITY_MIRROR LOCALE \
-    KEYBOARD_LAYOUT TIMEZONE NODE_MAJOR CODE_EDITOR http_proxy https_proxy no_proxy; do
+    KEYBOARD_LAYOUT TIMEZONE NODE_MAJOR CODE_EDITOR DESKTOP_LAYOUTS DESKTOP_LAYOUT_VARIANTS \
+    INVOICES_API_URL NVIDIA_DRIVER http_proxy https_proxy no_proxy; do
     [[ -n ${!v:-} ]] && printf '%s=%s\n' "$v" "${!v}"
   done
   return 0
@@ -183,6 +195,20 @@ stage_bootstrap() {
     "$UBUNTU_SUITE" "$CHROOT" "$UBUNTU_MIRROR" "$script"
 }
 
+# Files copied from Windows (NTFS, or Docker Desktop's share of it) arrive owned by
+# anyone and writable by everyone. In the system that would let any user rewrite
+# system files, so: owned by root, folders 755, files 644, scripts (#!) 755.
+normalize_perms() { # normalize_perms DIR
+  local f
+  chown -R root:root "$1"
+  find "$1" -type d -exec chmod 755 {} +
+  find "$1" -type f -exec chmod 644 {} +
+  while IFS= read -r -d '' f; do
+    [[ $(head -c2 "$f" 2>/dev/null) == '#!' ]] && chmod 755 "$f"
+  done < <(find "$1" -type f -print0)
+  return 0
+}
+
 render_overlay() { # copy os/rootfs into $1, filling @VARS@ in *.in files
   local dest=$1 f out
   rm -rf "$dest"
@@ -201,9 +227,9 @@ def sub(m):
     return v
 open(dst, "w", encoding="utf-8").write(re.sub(r"@([A-Z][A-Z0-9_]+)@", sub, text))
 PY
-    chmod --reference="$f" "$out"
     rm "$f"
   done < <(find "$dest" -type f -name '*.in' -print0)
+  normalize_perms "$dest"
 }
 
 stage_system() {
@@ -219,6 +245,7 @@ stage_system() {
   render_overlay "$stage/rootfs"
   cp "$OS_DIR"/chroot/* "$stage/"
   rsync -a --exclude node_modules --exclude printer-out "$REPO_DIR/windows-lab/" "$stage/windows-lab/"
+  normalize_perms "$stage/windows-lab"
 
   rm -rf "$CHROOT/tmp/build"
   cp -a "$stage" "$CHROOT/tmp/build"
@@ -230,25 +257,32 @@ stage_system() {
   umount_chroot
 }
 
-snapshot_hangar() { # snapshot_hangar DEST: Hangar's source, from a local folder or a Git URL[#branch]
-  local dest=$1 src=$HANGAR_SOURCE
+snapshot_app() { # snapshot_app NAME DEST: an app's source, from a local folder or a Git URL[#branch]
+  local name=$1 dest=$2 entry var keep drop need src label
+  for entry in "${APPS[@]}"; do [[ ${entry%%;*} == "$name" ]] && break; done
+  IFS=';' read -r _ var keep drop need <<<"$entry"
+  src=${!var}
+  label=${var}_LABEL
+  label=${!label:-$src}
   rm -rf "$dest"
   mkdir -p "$dest"
   if [[ -d $src ]]; then
-    local g=(git -c safe.directory='*' -C "$src")
+    # A Windows checkout seen from Linux: ignore its file modes and CRLF line endings,
+    # or every file would look changed.
+    local g=(git -c safe.directory='*' -c core.fileMode=false -c core.autocrlf=true -C "$src")
     if "${g[@]}" rev-parse --git-dir >/dev/null 2>&1; then
       # The working copy as it is now: committed and new files, never what git ignores
-      # (node_modules, dist, secrets), nor its tests and development notes.
+      # (node_modules, dist, secrets), and only the parts the build needs.
       "${g[@]}" ls-files -z --cached --others --exclude-standard |
-        grep -zvE '^(\.claude|\.github|test|docs|cpod/test)/' |
+        grep -zE "${keep:-.}" | grep -zvE "${drop:-^$}" |
         rsync -a --from0 --files-from=- --ignore-missing-args "$src/" "$dest/"
       local dirty=""
       [[ -n $("${g[@]}" status --porcelain) ]] && dirty=", plus uncommitted changes"
-      printf '%s (branch %s, commit %s%s)\n' "${HANGAR_SOURCE_LABEL:-$src}" "$("${g[@]}" branch --show-current)" \
+      printf '%s (branch %s, commit %s%s)\n' "$label" "$("${g[@]}" branch --show-current)" \
         "$("${g[@]}" rev-parse --short HEAD)" "$dirty" >"$dest/.os-build-source"
     else
       rsync -a --exclude node_modules --exclude dist --exclude .git "$src/" "$dest/"
-      echo "${HANGAR_SOURCE_LABEL:-$src}" >"$dest/.os-build-source"
+      echo "$label" >"$dest/.os-build-source"
     fi
   elif [[ $src == *://* || $src == git@* ]]; then
     local url=${src%%#*} ref=""
@@ -258,24 +292,31 @@ snapshot_hangar() { # snapshot_hangar DEST: Hangar's source, from a local folder
     printf '%s (commit %s)\n' "$src" "$(git -C "$dest" rev-parse --short HEAD)" >"$dest/.os-build-source"
     rm -rf "$dest/.git"
   else
-    die "HANGAR_SOURCE=$src is neither a folder nor a Git URL"
+    die "$var=$src is neither a folder nor a Git URL"
   fi
-  [[ -f $dest/package.json && -f $dest/main.js ]] || die "HANGAR_SOURCE=$src does not look like Hangar (no package.json or main.js)"
-  printf '  Hangar from %s\n' "$(cat "$dest/.os-build-source")"
+  local f
+  for f in $need; do [[ -e $dest/$f ]] || die "$var=$src does not look like $name (no $f)"; done
+  printf '  %s from %s\n' "$name" "$(cat "$dest/.os-build-source")"
 }
 
 stage_apps() {
-  say "stage 3/4: your apps (code-server, Hangar)"
+  say "stage 3/4: your apps (code-server, Hangar, Tasks, H47 Invoices)"
   [[ -x $CHROOT/usr/bin/calamares ]] || die "the system is not complete: run with --from system"
-  local stage="$WORK/apps-files"
+  local stage="$WORK/apps-files" app var
   rm -rf "$stage"
   mkdir -p "$stage"
   cp "$OS_DIR/chroot/apps.sh" "$stage/"
-  [[ -n ${HANGAR_SOURCE:-} ]] && snapshot_hangar "$stage/hangar"
+  for app in "${APPS[@]}"; do
+    var=${app#*;}; var=${var%%;*}
+    [[ -n ${!var:-} ]] && snapshot_app "${app%%;*}" "$stage/${app%%;*}"
+  done
 
   rm -rf "$CHROOT/tmp/build"
   cp -a "$stage" "$CHROOT/tmp/build"
   mount_chroot
+  # Downloads and compiler output survive between builds here; never in the ISO.
+  mkdir -p "$WORK/cache" "$CHROOT/var/cache/os-build"
+  mountpoint -q "$CHROOT/var/cache/os-build" || mount --bind "$WORK/cache" "$CHROOT/var/cache/os-build"
   install_build_ca
   in_chroot bash /tmp/build/apps.sh
   remove_build_ca
@@ -288,6 +329,13 @@ stage_iso() {
   [[ -x $CHROOT/usr/bin/calamares ]] || die "the system is not complete: run with --from system"
   assert_no_build_ca
   umount_chroot
+  # Nothing in the system may be writable by every user (sticky folders like /tmp aside).
+  local loose
+  # (files and folders only: device nodes such as /dev/null are meant to be open to all)
+  loose=$(find "$CHROOT" -xdev -perm -0002 \( -type f -o \( -type d ! -perm -1000 \) \) 2>/dev/null | sed "s#^$CHROOT##" | head -20)
+  [[ -z $loose ]] || die "writable by everyone, refusing to make an ISO:
+$loose"
+  printf '  %s✔%s no file or folder is writable by everyone\n' "$G" "$N"
   rm -rf "$ISO_TREE"
   mkdir -p "$ISO_TREE"/{casper,boot/grub,.disk,EFI/boot} "$OUT"
 
@@ -306,7 +354,7 @@ stage_iso() {
   local comp=(-comp zstd -Xcompression-level 19)
   [[ $SQUASHFS_COMPRESSION == xz ]] && comp=(-comp xz -Xbcj x86)
   mksquashfs "$CHROOT" "$ISO_TREE/casper/filesystem.squashfs" -noappend -b 1M "${comp[@]}" \
-    -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'var/tmp/*' 'var/cache/apt/archives/*.deb' \
+    -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'var/tmp/*' 'var/cache/apt/archives/*.deb' 'var/cache/os-build/*' \
     -quiet -progress
 
   printf '%s %s "%s" - Release amd64 (%s)\n' "$BRAND_NAME" "$BRAND_VERSION" "$BRAND_CODENAME" "$(date -u +%Y%m%d)" >"$ISO_TREE/.disk/info"

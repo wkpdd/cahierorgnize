@@ -1,0 +1,8 @@
+# Compact window title bars (Oasis): small buttons make a ~28 px title bar.
+[Common]
+OutlineCloseButton=true
+
+[Windeco]
+ButtonSize=ButtonSmall
+TitleAlignment=AlignCenterFullWidth
+DrawBorderOnMaximizedWindows=false

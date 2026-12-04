@@ -1,0 +1,10 @@
+[Layout]
+DisplayNames=
+LayoutList=@DESKTOP_LAYOUTS@
+VariantList=@DESKTOP_LAYOUT_VARIANTS@
+Options=grp:alt_shift_toggle
+ResetOldOptions=true
+ShowLayoutIndicator=true
+ShowSingle=false
+SwitchMode=Global
+Use=true

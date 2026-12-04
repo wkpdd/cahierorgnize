@@ -1,0 +1,3 @@
+# Start with these in the launcher's Favourites (Oasis). Missing apps are skipped.
+[General]
+Prepend=hangar.desktop,org.kde.konsole.desktop,brave-browser.desktop,code.desktop,org.kde.dolphin.desktop,h47-tasks.desktop,h47-invoices.desktop,org.kde.kate.desktop,systemsettings.desktop

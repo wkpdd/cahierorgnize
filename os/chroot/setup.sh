@@ -51,6 +51,16 @@ Suites: mozilla
 Components: main
 Signed-By: /etc/apt/keyrings/mozilla.gpg
 EOF
+curl -fsSL https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg \
+  -o /etc/apt/keyrings/brave-browser.gpg
+cat >/etc/apt/sources.list.d/brave-browser.sources <<EOF
+Types: deb
+URIs: https://brave-browser-apt-release.s3.brave.com/
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /etc/apt/keyrings/brave-browser.gpg
+EOF
 if [[ $CODE_EDITOR == vscode ]]; then
   fetch_key https://packages.microsoft.com/keys/microsoft.asc microsoft
   cat >/etc/apt/sources.list.d/vscode.sources <<EOF
@@ -77,6 +87,11 @@ echo "$TIMEZONE" >/etc/timezone
 say "installing the system (this is big)"
 mapfile -t PKGS < <(sed -e 's/#.*//' -e 's/[[:space:]]*$//' $B/packages.txt | grep -v '^$')
 [[ $CODE_EDITOR == vscode ]] && PKGS+=(code)
+# NVIDIA (RTX 4060 and the rest of RTX 20 and newer): the driver plus Canonical's
+# prebuilt, signed kernel module, so nothing is compiled and Secure Boot keeps working.
+if [[ ${NVIDIA_DRIVER:-none} != none ]]; then
+  PKGS+=("nvidia-driver-$NVIDIA_DRIVER" "linux-modules-nvidia-$NVIDIA_DRIVER-generic" nvidia-settings nvidia-prime)
+fi
 apt_install "${PKGS[@]}"
 apt-get purge -y snapd 2>/dev/null || true
 
@@ -151,16 +166,25 @@ EOF
 # Ubuntu's login "message of the day" adverts
 chmod -x /etc/update-motd.d/10-help-text /etc/update-motd.d/50-motd-news 2>/dev/null || true
 
+say "icons: Colloid, teal"
+bash $B/icons-colloid.sh "$BRAND_ACCENT"
+
 say "branding: wallpaper and desktop look"
-wp=/usr/share/wallpapers/OSBrand
-install -d "$wp/contents/images"
-cp /usr/share/os-brand/wallpaper-3840x2160.png "$wp/contents/images/3840x2160.png"
-cp /usr/share/os-brand/wallpaper-1920x1080.png "$wp/contents/images/1920x1080.png"
-convert /usr/share/os-brand/wallpaper-1920x1080.png -resize 400x225 "$wp/contents/screenshot.png" 2>/dev/null || cp /usr/share/os-brand/wallpaper-1920x1080.png "$wp/contents/screenshot.png"
-cat >"$wp/metadata.json" <<EOF
-{ "KPlugin": { "Id": "OSBrand", "Name": "$BRAND_NAME", "License": "CC-BY-SA-4.0",
+wallpaper_package() { # wallpaper_package ID NAME FILE-PREFIX
+  local wp=/usr/share/wallpapers/$1 src=/usr/share/os-brand/$3
+  rm -rf "$wp"
+  install -d "$wp/contents/images"
+  cp "$src-3840x2160.png" "$wp/contents/images/3840x2160.png"
+  cp "$src-1920x1080.png" "$wp/contents/images/1920x1080.png"
+  convert "$src-1920x1080.png" -resize 400x225 "$wp/contents/screenshot.png" 2>/dev/null ||
+    cp "$src-1920x1080.png" "$wp/contents/screenshot.png"
+  cat >"$wp/metadata.json" <<EOF
+{ "KPlugin": { "Id": "$1", "Name": "$2", "License": "CC-BY-SA-4.0",
   "Authors": [ { "Name": "$BRAND_NAME" } ] } }
 EOF
+}
+wallpaper_package OSBrand "$BRAND_NAME Oasis night" wallpaper
+wallpaper_package OSBrandDay "$BRAND_NAME Oasis day" wallpaper-day
 # Look-and-feel package = Breeze + our wallpaper, start-menu logo and splash.
 lnf=/usr/share/plasma/look-and-feel/org.osbrand.desktop
 base_lnf=/usr/share/plasma/look-and-feel/org.kde.breeze.desktop
@@ -191,35 +215,68 @@ def put(section, key, value):
         c.add_section(section)
     c.set(section, key, value)
 put("Wallpaper", "Image", "OSBrand")
-put("kdeglobals][General", "ColorScheme", "BreezeDark")
+put("kdeglobals][General", "ColorScheme", "OasisNight")
+put("kdeglobals][Icons", "Theme", "Colloid-Teal-Dark")
 put("kdeglobals][KDE", "widgetStyle", "Breeze")
 put("plasmarc][Theme", "name", "default")
 put("ksplashrc][KSplash", "Theme", "org.osbrand.desktop")
 with open(p, "w") as f:
     c.write(f, space_around_delimiters=False)
 PY
-# Start-menu button shows the logo. Plasma builds the default panel from this template
-# (the look-and-feel layout just loads it), where the menu is added without a variable.
+# The panel (Oasis, compact): 36 px, docked to the screen edge, the logo on the menu
+# button, the menu as a compact list, and the apps you use pinned. Plasma builds the
+# default panel from this template (the look-and-feel layout just loads it). Patched
+# from the pristine copy every build, so a rebuild never patches twice.
 tpl=/usr/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js
 if [[ -f $tpl || -f $tpl.ubuntu ]]; then
   divert "$tpl"
-  [[ -f $tpl ]] || cp -a "$tpl.ubuntu" "$tpl"
+  cp -a "$tpl.ubuntu" "$tpl"
 fi
+# Apps rename their launchers (VS Code: code.desktop -> com.microsoft.VSCode.desktop):
+# pin whichever name is installed.
+desktop_id() { local f; for f in "$@"; do [[ -f /usr/share/applications/$f ]] && { echo "$f"; return; }; done; echo "$1"; }
+export PIN_CODE PIN_BROWSER
+PIN_CODE=$(desktop_id com.microsoft.VSCode.desktop code.desktop)
+PIN_BROWSER=$(desktop_id brave-browser.desktop com.brave.Browser.desktop firefox.desktop)
+sed -i "s/\bcode\.desktop\b/$PIN_CODE/; s/\bbrave-browser\.desktop\b/$PIN_BROWSER/" /etc/xdg/kicker-extra-favoritesrc
 for layout in "$tpl" "$lnf"/contents/layouts/*.js; do
   [[ -f $layout ]] || continue
-  grep -q 'os-brand-logo' "$layout" && continue
   python3 - "$layout" <<'PY'
-import re, sys
+import os, re, sys
 p = sys.argv[1]
 s = open(p).read()
-def add_icon(m):
+if "os-brand-logo" in s:
+    sys.exit(0)
+def menu(m):
     name = m.group(1) or "osBrandMenu"
     return (f'var {name} = panel.addWidget("org.kde.plasma.kickoff");\n'
             f'{name}.currentConfigGroup = ["General"];\n'
-            f'{name}.writeConfig("icon", "os-brand-logo");')
-s2 = re.sub(r'(?:var\s+(\w+)\s*=\s*)?panel\.addWidget\("org\.kde\.plasma\.kickoff"\);?', add_icon, s, count=1)
-open(p, "w").write(s2)
+            f'{name}.writeConfig("icon", "os-brand-logo");\n'
+            f'{name}.writeConfig("favoritesDisplay", 1);\n'
+            f'{name}.writeConfig("applicationsDisplay", 1);\n'
+            f'{name}.writeConfig("compactMode", true);')
+def tasks(m):
+    name = m.group(1) or "osBrandTasks"
+    pins = ["applications:hangar.desktop", "applications:org.kde.konsole.desktop",
+            "applications:" + os.environ["PIN_BROWSER"], "applications:org.kde.dolphin.desktop",
+            "applications:" + os.environ["PIN_CODE"]]
+    return (f'var {name} = panel.addWidget("org.kde.plasma.icontasks");\n'
+            f'{name}.currentConfigGroup = ["General"];\n'
+            f'{name}.writeConfig("launchers", {pins!r});')
+s = re.sub(r'(?:var\s+(\w+)\s*=\s*)?panel\.addWidget\("org\.kde\.plasma\.kickoff"\);?', menu, s, count=1)
+s = re.sub(r'(?:var\s+(\w+)\s*=\s*)?panel\.addWidget\("org\.kde\.plasma\.icontasks"\);?', tasks, s, count=1)
+s = re.sub(r'panel\.height\s*=[^\n;]*;?', 'panel.height = 36;\npanel.floating = false;', s, count=1)
+# the pager (virtual desktops) costs panel room most people never use
+s = re.sub(r'\n[^\n]*panel\.addWidget\("org\.kde\.plasma\.pager"\);?[^\n]*', '\n', s, count=1)
+open(p, "w").write(s)
 PY
+done
+# System Settings shows these when you pick a global theme: show Oasis, not stock Breeze.
+for pv in preview.png fullscreenpreview.jpg lockscreen.png splash.png; do
+  f="$lnf/contents/previews/$pv"
+  [[ -f $f ]] || continue
+  size=$(identify -format '%wx%h' "$f" 2>/dev/null || echo 1920x1080)
+  convert /usr/share/os-brand/wallpaper-1920x1080.png -resize "$size^" -gravity center -extent "$size" "$f"
 done
 # Splash screen shown while the desktop loads
 splash="$lnf/contents/splash"
@@ -232,12 +289,31 @@ cat >/etc/xdg/kdeglobals <<EOF
 [KDE]
 LookAndFeelPackage=org.osbrand.desktop
 
+widgetStyle=Breeze
+
 [General]
-ColorScheme=BreezeDark
-AccentColor=$(python3 -c "h='$BRAND_ACCENT'.lstrip('#'); print(','.join(str(int(h[i:i+2],16)) for i in (0,2,4)))")
+ColorScheme=OasisNight
+BrowserApplication=brave-browser.desktop
+font=Noto Sans,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Noto Sans,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Noto Sans,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Noto Sans,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+fixed=JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+
+[WM]
+activeFont=Noto Sans,9,-1,5,600,0,0,0,0,0,0,0,0,0,0,1
 
 [Icons]
-Theme=breeze-dark
+Theme=Colloid-Teal-Dark
+
+[MainToolbarIcons]
+Size=16
+
+[ToolbarIcons]
+Size=16
+
+[SmallIcons]
+Size=16
 EOF
 cat >/etc/xdg/plasmarc <<'EOF'
 [Wallpapers]
@@ -298,6 +374,13 @@ cp -r /usr/share/grub/themes/os-brand /boot/grub/themes/os-brand
 for f in /boot/grub/themes/os-brand/*.pf2; do echo "loadfont $f"; done
 EOF
 chmod +x /etc/grub.d/05_os_brand_theme
+
+say "command line: h47 and the Oasis prompt"
+chmod 755 /usr/local/bin/h47
+# Last in ~/.bashrc, so its prompt and aliases win over Ubuntu's defaults above it.
+grep -q 'os-brand/shell.bash' /etc/skel/.bashrc ||
+  printf '\n# %s: the Oasis prompt, fuzzy history and `h47`. Remove this line for a plain shell.\n[ -f /usr/lib/os-brand/shell.bash ] && . /usr/lib/os-brand/shell.bash\n' \
+    "$BRAND_NAME" >>/etc/skel/.bashrc
 
 say "live session"
 cat >/etc/casper.conf <<EOF

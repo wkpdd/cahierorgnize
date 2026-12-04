@@ -55,6 +55,24 @@ check "virtual thermal printer" sh -c '
   node /usr/share/os-brand/windows-lab/virtual-printer/sample-receipt.mjs 127.0.0.1 19100 >/dev/null; sleep 2
   kill $p; grep -q "TOTAL TTC" log'
 check "timeshift"              test -x /usr/bin/timeshift
+check "wired network is managed" sh -c '! nmcli -t -f TYPE,STATE device | grep -q "^ethernet:unmanaged"'
+check "Oasis colour schemes"   sh -c 'test -s /usr/share/color-schemes/OasisNight.colors && test -s /usr/share/color-schemes/OasisDay.colors'
+check "Oasis is the default"   grep -q 'ColorScheme=OasisNight' /etc/xdg/kdeglobals
+check "Colloid teal icons"     sh -c 'test -f /usr/share/icons/Colloid-Teal-Dark/index.theme && test -f /usr/share/icons/Colloid-Teal-Light/index.theme && grep -q "Theme=Colloid-Teal-Dark" /etc/xdg/kdeglobals'
+check "compact toolbars"       grep -q '^Size=16' /etc/xdg/kdeglobals
+check "day wallpaper"          test -s /usr/share/wallpapers/OSBrandDay/contents/images/1920x1080.png
+check "compact panel"          grep -q 'panel.height = 36' /usr/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js
+check "Konsole Oasis profile"  grep -q 'DefaultProfile=Oasis.profile' /etc/xdg/konsolerc
+check "brave browser"          sh -c 'dpkg-query -W -f "\${Version}" brave-browser'
+check "brave is the default"   grep -q 'brave-browser.desktop' /etc/xdg/mimeapps.list
+check "nvidia driver"          sh -c 'dpkg -l | grep -qE "^ii +nvidia-driver-"'
+check "nvidia kernel module"   sh -c 'modinfo -F version nvidia'
+check "h47 command"            sh -c 'h47 help | grep -q "one command"'
+check "h47 status"             h47 status
+check "Oasis prompt"           sh -c 'starship --version && test -s /etc/starship.toml'
+check "hangar"                 test -x /usr/local/bin/hangar
+check "tasks app"              sh -c 'test -x /opt/h47-tasks/tasks && test -f /usr/share/applications/h47-tasks.desktop'
+check "h47 invoices app"       test -f /usr/share/applications/h47-invoices.desktop
 check "firmware"               sh -c 'ls /lib/firmware | wc -l | awk "{exit !(\$1 > 50)}"'
 
 echo "SELFTEST RESULT: $pass passed, $fail failed"

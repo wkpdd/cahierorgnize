@@ -1,0 +1,484 @@
+#!/usr/bin/env bash
+# h47: one command for your projects, your machine and your apps.
+#   h47            menu (type to filter, Enter to run)
+#   h47 help       everything it can do
+set -uo pipefail
+
+VERSION=1.0
+DEV=${H47_DEV:-$HOME/dev}
+NOTES=${H47_NOTES:-$HOME/notes.md}
+
+# ---- Oasis colours --------------------------------------------------------------------------
+TEAL='#3FB3A2' ORANGE='#F28A52' MUTED='#9FBDB6' TEXT='#E9F2EF' LINE='#24504A'
+export GUM_CHOOSE_CURSOR_FOREGROUND=$ORANGE GUM_CHOOSE_SELECTED_FOREGROUND=$TEAL \
+  GUM_CHOOSE_HEADER_FOREGROUND=$MUTED GUM_CHOOSE_ITEM_FOREGROUND=$TEXT \
+  GUM_FILTER_INDICATOR_FOREGROUND=$ORANGE GUM_FILTER_MATCH_FOREGROUND=$ORANGE \
+  GUM_FILTER_PROMPT_FOREGROUND=$TEAL GUM_FILTER_HEADER_FOREGROUND=$MUTED \
+  GUM_CONFIRM_PROMPT_FOREGROUND=$TEXT GUM_CONFIRM_SELECTED_BACKGROUND=$TEAL \
+  GUM_CONFIRM_SELECTED_FOREGROUND='#0B1F1C' GUM_CONFIRM_UNSELECTED_BACKGROUND='#163B35' \
+  GUM_INPUT_CURSOR_FOREGROUND=$ORANGE GUM_INPUT_PROMPT_FOREGROUND=$TEAL \
+  GUM_SPIN_SPINNER_FOREGROUND=$TEAL
+
+if [[ -t 1 ]]; then
+  C_T=$'\e[38;2;63;179;162m' C_O=$'\e[38;2;242;138;82m' C_M=$'\e[38;2;159;189;182m'
+  C_R=$'\e[38;2;226;109;90m' C_G=$'\e[38;2;143;214;148m' C_Y=$'\e[38;2;233;180;76m'
+  C_B=$'\e[1m' C_0=$'\e[0m'
+else
+  C_T='' C_O='' C_M='' C_R='' C_G='' C_Y='' C_B='' C_0=''
+fi
+
+has() { command -v "$1" >/dev/null 2>&1; }
+# gum draws on stderr and prints the answer on stdout, so it works inside $(...):
+ui() { has gum && [[ -t 2 ]]; }                # pickers that read their list from stdin
+interactive() { ui && [[ -t 0 ]]; }            # questions typed at the keyboard
+say() { printf '%s\n' "$*"; }
+ok() { printf '%s✔%s %s\n' "$C_G" "$C_0" "$*"; }
+warn() { printf '%s!%s %s\n' "$C_Y" "$C_0" "$*"; }
+err() { printf '%s✖%s %s\n' "$C_R" "$C_0" "$*" >&2; }
+die() { err "$*"; exit 1; }
+hint() { printf '%s%s%s\n' "$C_M" "$*" "$C_0"; }
+title() {
+  if has gum && [[ -t 1 ]]; then gum style --foreground "$TEAL" --bold --margin "0 0 1 0" "$*"
+  else printf '%s%s%s\n\n' "$C_T$C_B" "$*" "$C_0"; fi
+}
+row() { printf "  %s%-10s%s %s\n" "$C_M" "$1" "$C_0" "$2"; }
+confirm() { if interactive; then gum confirm "$1"; else read -r -p "$1 [y/N] " a && [[ $a == [yY]* ]]; fi; }
+pick() { # pick HEADER < lines  -> the chosen line
+  if ui; then gum filter --height 15 --header "$1" --placeholder "type to filter"
+  elif has fzf && [[ -t 2 ]]; then fzf --header "$1"
+  else head -1; fi
+}
+detach() { setsid -f "$@" >/dev/null 2>&1 </dev/null; }
+
+# ---- projects -------------------------------------------------------------------------------
+repos() { [[ -d $DEV ]] && find "$DEV" -mindepth 2 -maxdepth 3 -name .git -prune -printf '%h\n' 2>/dev/null | sort; }
+
+repo_path() { # repo_path NAME -> best match under $DEV (asks when several match)
+  local name=${1:-} all matches
+  all=$(repos)
+  [[ -n $all ]] || die "no Git projects in $DEV yet (h47 clone owner/repo, or set H47_DEV)"
+  if [[ -z $name ]]; then
+    printf '%s\n' "$all" | sed "s#^$DEV/##" | pick "Which project?" | sed "s#^#$DEV/#"
+    return
+  fi
+  matches=$(printf '%s\n' "$all" | awk -F/ -v n="$name" 'tolower($NF)==tolower(n)')
+  [[ -n $matches ]] || matches=$(printf '%s\n' "$all" | awk -F/ -v n="$name" 'index(tolower($NF), tolower(n))==1')
+  [[ -n $matches ]] || matches=$(printf '%s\n' "$all" | awk -F/ -v n="$name" 'index(tolower($NF), tolower(n))>0')
+  [[ -n $matches ]] || die "no project matching '$name' in $DEV"
+  if [[ $(printf '%s\n' "$matches" | wc -l) -gt 1 ]]; then
+    printf '%s\n' "$matches" | sed "s#^$DEV/##" | pick "Several match '$name':" | sed "s#^#$DEV/#"
+  else
+    printf '%s\n' "$matches"
+  fi
+}
+
+repo_state() { # one coloured line for a repo
+  local d=$1 branch changes ab ahead=0 behind=0 when
+  branch=$(git -C "$d" branch --show-current 2>/dev/null)
+  [[ -n $branch ]] || branch="($(git -C "$d" rev-parse --short HEAD 2>/dev/null || echo empty))"
+  changes=$(git -C "$d" status --porcelain 2>/dev/null | wc -l)
+  if ab=$(git -C "$d" rev-list --left-right --count '@{upstream}...HEAD' 2>/dev/null); then
+    behind=${ab%%[[:space:]]*}; ahead=${ab##*[[:space:]]}
+  fi
+  when=$(git -C "$d" log -1 --format=%cr 2>/dev/null || echo "no commits")
+  # colour codes take no room on screen, so pad by the plain text's length
+  local state="${C_G}clean${C_0}" plain="clean"
+  ((changes > 0)) && { state="${C_Y}${changes} changed${C_0}"; plain="$changes changed"; }
+  ((ahead > 0)) && { state+=" ${C_O}↑$ahead${C_0}"; plain+=" ↑$ahead"; }
+  ((behind > 0)) && { state+=" ${C_T}↓$behind${C_0}"; plain+=" ↓$behind"; }
+  local pad=$((20 - ${#plain})); ((pad < 1)) && pad=1
+  printf "  %-24s %s%-22s%s %s%*s %s%s%s\n" "${d#"$DEV"/}" "$C_O" "$branch" "$C_0" "$state" "$pad" "" "$C_M" "$when" "$C_0"
+}
+
+cmd_projects() {
+  title "Projects in $DEV"
+  local d n=0
+  while read -r d; do [[ -n $d ]] && { repo_state "$d"; n=$((n + 1)); }; done < <(repos)
+  ((n)) || { warn "no Git projects in $DEV yet"; hint "  h47 clone owner/repo   or   h47 new name"; return; }
+  echo
+  hint "  h47 go NAME   jump there     h47 open NAME   editor, Hangar, files...     h47 sync   pull them all"
+}
+
+cmd_path() { repo_path "${1:-}"; }
+
+cmd_open() {
+  local d tool=${2:-}
+  d=$(repo_path "${1:-}") || exit 1
+  [[ -n $d ]] || exit 0
+  if [[ -z $tool ]]; then
+    ui || die "say how: h47 open NAME code|hangar|files|term|web"
+    tool=$(printf '%s\n' "code     VS Code" "hangar   Hangar" "files    Files" "term     a terminal here" "web      its page on GitHub" |
+      gum choose --header "Open ${d##*/} in" | awk '{print $1}')
+  fi
+  case $tool in
+    code) has code && detach code "$d" || die "VS Code is not installed" ;;
+    hangar) has hangar && detach hangar || die "Hangar is not installed" ;;
+    files) detach dolphin "$d" ;;
+    term) detach konsole --workdir "$d" ;;
+    web)
+      local url
+      url=$(git -C "$d" remote get-url origin 2>/dev/null) || die "${d##*/} has no remote"
+      url=${url%.git}; url=${url/git@github.com:/https:\/\/github.com\/}
+      detach xdg-open "$url" ;;
+    "") exit 0 ;;
+    *) die "unknown way to open: $tool (code, hangar, files, term, web)" ;;
+  esac
+  ok "opened ${d##*/} ($tool)"
+}
+
+cmd_sync() {
+  local list d i=0 total updated=0 same=0 skipped=0 failed=0 before after
+  mapfile -t list < <(repos)
+  total=${#list[@]}
+  ((total)) || die "no Git projects in $DEV"
+  title "Pulling $total projects"
+  for d in "${list[@]}"; do
+    i=$((i + 1))
+    printf '  %s[%d/%d]%s %-24s ' "$C_M" "$i" "$total" "$C_0" "${d#"$DEV"/}"
+    if [[ -n $(git -C "$d" status --porcelain 2>/dev/null) ]]; then
+      printf '%sskipped: local changes%s\n' "$C_Y" "$C_0"; skipped=$((skipped + 1)); continue
+    fi
+    if ! git -C "$d" rev-parse '@{upstream}' >/dev/null 2>&1; then
+      printf '%sskipped: no upstream%s\n' "$C_M" "$C_0"; skipped=$((skipped + 1)); continue
+    fi
+    before=$(git -C "$d" rev-parse HEAD)
+    if git -C "$d" pull --ff-only -q >/dev/null 2>&1; then
+      after=$(git -C "$d" rev-parse HEAD)
+      if [[ $before == "$after" ]]; then printf '%sup to date%s\n' "$C_G" "$C_0"; same=$((same + 1))
+      else printf '%supdated (%s commits)%s\n' "$C_T" "$(git -C "$d" rev-list --count "$before..$after")" "$C_0"; updated=$((updated + 1)); fi
+    else
+      printf '%sfailed (not a fast-forward?)%s\n' "$C_R" "$C_0"; failed=$((failed + 1))
+    fi
+  done
+  echo
+  say "  $updated updated · $same up to date · $skipped skipped · $failed failed"
+}
+
+cmd_new() {
+  local name=${1:-}
+  [[ -n $name ]] || { interactive && name=$(gum input --placeholder "project name"); }
+  [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || die "give a name made of letters, digits, . _ -"
+  local d="$DEV/$name"
+  [[ -e $d ]] && die "$d already exists"
+  mkdir -p "$d" && git -C "$d" init -q -b main && printf '# %s\n' "$name" >"$d/README.md"
+  ok "created $d (git, branch main)"
+  hint "  h47 go $name     h47 open $name"
+}
+
+cmd_clone() {
+  local what=${1:-} url name
+  [[ -n $what ]] || { interactive && what=$(gum input --placeholder "owner/repo or a Git URL"); }
+  [[ -n $what ]] || die "usage: h47 clone owner/repo"
+  mkdir -p "$DEV"
+  if [[ $what == */* && $what != *:* ]]; then url="https://github.com/$what.git"; else url=$what; fi
+  name=$(basename "${url%.git}")
+  if has gh && gh auth status >/dev/null 2>&1 && [[ $what == */* && $what != *:* ]]; then
+    gh repo clone "$what" "$DEV/$name" || exit 1
+  else
+    git clone "$url" "$DEV/$name" || exit 1
+  fi
+  ok "cloned into $DEV/$name"
+}
+
+# ---- the machine ----------------------------------------------------------------------------
+gpu_summary() {
+  if has nvidia-smi && nvidia-smi >/dev/null 2>&1; then
+    nvidia-smi --query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total,driver_version \
+      --format=csv,noheader,nounits | awk -F', ' '{printf "%s · %s°C · %s%% busy · %s/%s MiB · driver %s\n",$1,$2,$3,$4,$5,$6}'
+  elif lspci 2>/dev/null | grep -qi 'vga.*nvidia\|3d.*nvidia'; then
+    echo "NVIDIA card found, driver not running (h47 gpu)"
+  else
+    lspci 2>/dev/null | awk -F': ' '/VGA|3D|Display/{print $2; exit}'
+  fi
+}
+
+cmd_status() {
+  local os ip updates mem
+  os=$(. /etc/os-release && echo "$PRETTY_NAME")
+  title "$(hostname) · $os"
+  row "Up" "$(uptime -p | sed 's/^up //')"
+  row "CPU" "$(nproc) threads · load $(cut -d' ' -f1-3 /proc/loadavg)"
+  mem=$(free -h | awk '/^Mem/{print $3" of "$2" used"}')
+  row "Memory" "$mem"
+  row "Disk" "$(df -h / | awk 'NR==2{print $3" of "$2" used ("$5")"}')"
+  row "Graphics" "$(gpu_summary)"
+  ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')
+  row "Network" "${ip:-offline}"
+  updates=$(apt list --upgradable 2>/dev/null | grep -c upgradable)
+  row "Updates" "$( ((updates)) && echo "$updates waiting (h47 update)" || echo "none known")"
+  if [[ -d $DEV ]]; then
+    local n=0 dirty=0 d
+    while read -r d; do [[ -n $d ]] || continue; n=$((n + 1)); [[ -n $(git -C "$d" status --porcelain 2>/dev/null) ]] && dirty=$((dirty + 1)); done < <(repos)
+    row "Projects" "$n in $DEV · $dirty with changes"
+  fi
+  if has docker && docker info >/dev/null 2>&1; then
+    row "Docker" "$(docker ps -q | wc -l) containers running"
+  fi
+}
+
+cmd_update() {
+  title "Update everything"
+  confirm "Update system packages, Flatpaks and firmware info now?" || exit 0
+  sudo apt-get update && sudo apt-get full-upgrade -y || die "apt failed"
+  has flatpak && flatpak update -y --noninteractive
+  has fwupdmgr && fwupdmgr refresh --force >/dev/null 2>&1 && fwupdmgr get-updates 2>/dev/null | tail -n +1 | head -20
+  ok "up to date"
+  [[ -f /var/run/reboot-required ]] && warn "restart to finish (a new kernel or driver is waiting)"
+}
+
+cmd_gpu() {
+  title "Graphics"
+  if has nvidia-smi && nvidia-smi >/dev/null 2>&1; then
+    nvidia-smi
+    return
+  fi
+  local card
+  card=$(lspci -nn 2>/dev/null | grep -iE 'vga|3d|display')
+  say "$card"
+  echo
+  if grep -qi nvidia <<<"$card"; then
+    warn "an NVIDIA card is here but its driver is not running"
+    has mokutil && row "Secure Boot" "$(mokutil --sb-state 2>/dev/null | head -1)"
+    row "Module" "$(lsmod | grep -q '^nvidia ' && echo loaded || echo 'not loaded')"
+    hint "  Try: sudo modprobe nvidia   then restart.   Or let Ubuntu pick: sudo ubuntu-drivers install"
+  fi
+}
+
+cmd_sys() { has fastfetch && fastfetch || cmd_status; }
+
+cmd_port() {
+  local p=${1:-}
+  [[ $p =~ ^[0-9]+$ ]] || die "usage: h47 port 8080"
+  local out
+  out=$(ss -ltnupH "sport = :$p" 2>/dev/null)
+  if [[ -z $out ]]; then ok "nothing is listening on port $p"; return; fi
+  title "Port $p"
+  say "$out"
+  [[ $out == *users:* ]] || hint "  (run with sudo to see processes of other users)"
+}
+
+cmd_kill() {
+  local line pid
+  line=$(ps -eo pid,user,%cpu,%mem,etime,comm --sort=-%cpu | sed 1d | head -200 |
+    { if ui; then gum filter --height 15 --header "PID   USER  CPU  MEM  TIME  NAME   (pick one to stop)"; else fzf; fi; }) || exit 0
+  pid=$(awk '{print $1}' <<<"$line")
+  [[ -n $pid ]] || exit 0
+  confirm "Stop $(awk '{print $6}' <<<"$line") (pid $pid)?" || exit 0
+  kill "$pid" 2>/dev/null || sudo kill "$pid"
+  sleep 1
+  if kill -0 "$pid" 2>/dev/null; then
+    confirm "It is still running. Force it (kill -9)?" && { kill -9 "$pid" 2>/dev/null || sudo kill -9 "$pid"; }
+  fi
+  ok "stopped $pid"
+}
+
+cmd_find() {
+  has fzf || die "fzf is missing"
+  local pick file line
+  if [[ -n ${1:-} ]]; then
+    pick=$(rg --line-number --no-heading --color=always --smart-case "$*" 2>/dev/null |
+      fzf --ansi --delimiter : --preview 'batcat --color=always --style=numbers --highlight-line {2} {1} 2>/dev/null' \
+        --preview-window 'right,60%,+{2}-10' --header "Enter opens it in VS Code") || exit 0
+    file=${pick%%:*}; line=$(cut -d: -f2 <<<"$pick")
+  else
+    file=$(fdfind --type f --hidden --exclude .git --exclude node_modules 2>/dev/null |
+      fzf --preview 'batcat --color=always --style=numbers {} 2>/dev/null' --header "Enter opens it in VS Code") || exit 0
+    line=1
+  fi
+  if has code; then detach code -g "$file:$line"; else "${EDITOR:-nano}" "+$line" "$file"; fi
+}
+
+cmd_serve() {
+  local dir=${1:-.} port=${2:-8000} ip
+  ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')
+  title "Sharing $(realpath "$dir")"
+  row "Here" "http://localhost:$port"
+  [[ -n $ip ]] && row "Network" "http://$ip:$port"
+  hint "  Ctrl+C to stop"
+  python3 -m http.server "$port" --directory "$dir"
+}
+
+cmd_theme() {
+  local want=${1:-} now
+  now=$(kreadconfig6 --file kdeglobals --group General --key ColorScheme 2>/dev/null)
+  if [[ -z $want || $want == toggle ]]; then [[ $now == OasisDay ]] && want=night || want=day; fi
+  local icons
+  icons=$(ls /usr/lib/*/libexec/plasma-changeicons 2>/dev/null | head -1)
+  case $want in
+    day)
+      plasma-apply-colorscheme OasisDay >/dev/null
+      [[ -n $icons ]] && "$icons" Colloid-Teal-Light >/dev/null 2>&1
+      plasma-apply-wallpaperimage /usr/share/wallpapers/OSBrandDay >/dev/null 2>&1
+      ok "Oasis Day" ;;
+    night)
+      plasma-apply-colorscheme OasisNight >/dev/null
+      [[ -n $icons ]] && "$icons" Colloid-Teal-Dark >/dev/null 2>&1
+      plasma-apply-wallpaperimage /usr/share/wallpapers/OSBrand >/dev/null 2>&1
+      ok "Oasis Night" ;;
+    *) die "usage: h47 theme day|night|toggle" ;;
+  esac
+}
+
+cmd_apps() {
+  local entries=() f name choice
+  for f in hangar h47-tasks h47-invoices brave-browser com.microsoft.VSCode code org.kde.dolphin org.kde.konsole firefox; do
+    [[ -f /usr/share/applications/$f.desktop ]] || continue
+    name=$(grep -m1 '^Name=' "/usr/share/applications/$f.desktop" | cut -d= -f2)
+    entries+=("$name|$f")
+  done
+  ui || { printf '%s\n' "${entries[@]%%|*}"; return; }
+  choice=$(printf '%s\n' "${entries[@]}" | cut -d'|' -f1 | gum choose --header "Open an app") || exit 0
+  for f in "${entries[@]}"; do
+    [[ ${f%%|*} == "$choice" ]] && detach kioclient exec "/usr/share/applications/${f##*|}.desktop" && ok "opened $choice"
+  done
+}
+
+cmd_docker() {
+  has docker || die "Docker is not installed"
+  docker info >/dev/null 2>&1 || die "Docker is not running (sudo systemctl start docker)"
+  title "Containers"
+  docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+  echo
+  docker system df
+}
+
+cmd_clean() {
+  title "Free some space"
+  df -h / | awk 'NR==2{print "  Disk: "$4" free of "$2}'
+  confirm "Remove unused packages and the package cache?" && sudo apt-get autoremove --purge -y && sudo apt-get clean
+  confirm "Shrink system logs to 200 MB?" && sudo journalctl --vacuum-size=200M
+  if has docker && docker info >/dev/null 2>&1; then
+    docker system df
+    confirm "Remove stopped containers, unused networks and dangling images?" && docker system prune -f
+  fi
+  rm -rf "$HOME/.cache/thumbnails" 2>/dev/null
+  df -h / | awk 'NR==2{print "  Now: "$4" free"}'
+}
+
+cmd_ask() {
+  if ! has claude; then
+    warn "Claude Code is not installed yet"
+    confirm "Install it now with Anthropic's official installer (claude.ai/install.sh)?" || exit 0
+    curl -fsSL https://claude.ai/install.sh | bash || die "install failed"
+    export PATH="$HOME/.local/bin:$PATH"
+  fi
+  if [[ -z ${1:-} ]]; then exec claude; fi
+  claude -p "$*"
+}
+
+cmd_note() {
+  if [[ -z ${1:-} ]]; then
+    [[ -f $NOTES ]] || { hint "no notes yet: h47 note \"something to remember\""; return; }
+    if has glow; then glow -p "$NOTES"; else cat "$NOTES"; fi
+    return
+  fi
+  printf -- '- %s  %s\n' "$(date '+%Y-%m-%d %H:%M')" "$*" >>"$NOTES"
+  ok "noted in $NOTES"
+}
+
+cmd_lab() { has lab || die "windows-lab is not installed"; exec lab "$@"; }
+
+cmd_help() {
+  local body
+  body=$(cat <<EOF
+${C_T}${C_B}h47${C_0} ${C_M}$VERSION · one command for your projects, your machine and your apps${C_0}
+
+${C_O}Projects${C_0} ${C_M}(Git repositories in $DEV)${C_0}
+  projects            every project: branch, changes, ahead/behind, last commit
+  go NAME             jump into a project (part of the name is enough)
+  open NAME [how]     VS Code, Hangar, Files, a terminal, or its GitHub page
+  sync                pull every clean project (fast-forward only)
+  new NAME            a new project folder with Git
+  clone owner/repo    clone from GitHub into $DEV
+  find [TEXT]         find a file, or text in files, and open it in VS Code
+
+${C_O}This machine${C_0}
+  status              the machine at a glance (the default without a terminal)
+  update              update packages, Flatpaks and firmware info
+  gpu                 the NVIDIA card: driver, temperature, memory
+  sys                 full system details
+  port N              what is listening on port N
+  kill                pick a process and stop it
+  clean               free disk space, asking before each step
+  docker              containers and disk used by Docker
+  serve [DIR] [PORT]  share a folder on your network over HTTP
+
+${C_O}Desktop and apps${C_0}
+  theme day|night     switch Oasis between day and night (toggle without a word)
+  apps                open Hangar, Tasks, H47 Invoices, Brave...
+  lab ...             the Windows test machine (windows-lab)
+
+${C_O}Help${C_0}
+  ask [QUESTION]      ask Claude (installs Claude Code the first time)
+  note [TEXT]         jot a note in $NOTES, or read them
+
+${C_M}Settings: H47_DEV (projects folder, now $DEV), H47_NOTES.${C_0}
+EOF
+)
+  printf '%s\n' "$body"
+}
+
+menu() {
+  local choice
+  choice=$(printf '%s\n' \
+    "status     the machine at a glance" \
+    "projects   every project and its state" \
+    "go         jump into a project" \
+    "open       open a project in VS Code, Hangar, Files..." \
+    "sync       pull every clean project" \
+    "find       find a file or text and open it" \
+    "apps       open an app" \
+    "ask        ask Claude" \
+    "update     update everything" \
+    "gpu        graphics card" \
+    "theme      switch day / night" \
+    "kill       stop a process" \
+    "clean      free disk space" \
+    "docker     containers" \
+    "note       read your notes" \
+    "help       everything h47 can do" |
+    gum filter --height 18 --header "h47 · what do you want to do?" --placeholder "type to filter") || exit 0
+  set -- "${choice%% *}"
+  if [[ $1 == go ]]; then
+    local d
+    d=$(repo_path "") || exit 1
+    [[ -n $d ]] && { hint "you are in a sub-process, so open a shell there:"; cd "$d" && exec "${SHELL:-bash}"; }
+    exit 0
+  fi
+  dispatch "$1"
+}
+
+dispatch() {
+  local c=${1:-}
+  shift || true
+  case $c in
+    "") if interactive; then menu; else cmd_status; fi ;;
+    status | st) cmd_status ;;
+    projects | p | ls) cmd_projects ;;
+    path) cmd_path "$@" ;;
+    go | cd) d=$(repo_path "${1:-}") && [[ -n $d ]] && { hint "run h47 from a terminal to jump; opening a shell in $d"; cd "$d" && exec "${SHELL:-bash}"; } ;;
+    open | o) cmd_open "$@" ;;
+    sync) cmd_sync ;;
+    new) cmd_new "$@" ;;
+    clone) cmd_clone "$@" ;;
+    update | up) cmd_update ;;
+    gpu) cmd_gpu ;;
+    sys | info) cmd_sys ;;
+    port) cmd_port "$@" ;;
+    kill) cmd_kill ;;
+    find | f) cmd_find "$@" ;;
+    serve) cmd_serve "$@" ;;
+    theme) cmd_theme "$@" ;;
+    apps | app) cmd_apps ;;
+    docker) cmd_docker ;;
+    clean) cmd_clean ;;
+    ask | ai) cmd_ask "$@" ;;
+    note | notes) cmd_note "$@" ;;
+    lab) cmd_lab "$@" ;;
+    help | -h | --help) cmd_help ;;
+    version | --version) say "h47 $VERSION" ;;
+    *) err "unknown command: $c"; hint "  h47 help   lists everything"; exit 2 ;;
+  esac
+}
+
+dispatch "$@"

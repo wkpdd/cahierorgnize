@@ -91,8 +91,83 @@ EOF
   echo "Hangar installed: $(head -1 "$app/.os-build-source" 2>/dev/null || echo 'unknown source')"
 fi
 
+# Downloads and compiler output kept between builds (build.sh mounts it here; it is
+# never part of the ISO). Without it everything still builds, just from scratch.
+cache=/var/cache/os-build
+mkdir -p "$cache"
+export npm_config_cache=$cache/npm NUGET_PACKAGES=$cache/nuget CARGO_HOME=$cache/cargo \
+  DOTNET_CLI_HOME=/tmp/dotnet-home DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+
+# Tools needed only to compile: installed for the build, marked as removable, and
+# removed by the autoremove at the end (whatever an installed app needs at run time stays).
+build_deps() {
+  local missing=() p
+  for p in "$@"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
+  ((${#missing[@]})) || return 0
+  apt_install "${missing[@]}"
+  apt-mark auto "${missing[@]}" >/dev/null
+}
+
+# ------------------------------------------------------------------ Tasks
+if [[ -d $B/tasks ]]; then
+  say "Tasks"
+  command -v dotnet >/dev/null || build_deps dotnet-sdk-10.0
+  rm -rf /opt/h47-tasks
+  # .NET 10 builds Tasks' net8.0 app; the .NET 8 runtime comes from NuGet, self-contained.
+  dotnet publish "$B/tasks/linux/Tasks.Linux" -c Release -r linux-x64 --self-contained \
+    -o /opt/h47-tasks -p:DebugType=none -p:BaseOutputPath=/tmp/tasks-bin/ -nologo -v q
+  [[ -x /opt/h47-tasks/tasks ]] || { echo "Tasks did not build" >&2; exit 1; }
+  chown -R root:root /opt/h47-tasks
+  cp "$B/tasks/.os-build-source" /opt/h47-tasks/ 2>/dev/null || true
+  cat >/usr/local/bin/tasks <<'EOF'
+#!/bin/sh
+# Tasks (H47): notes, tasks, money and passwords, synced with your phone and PC.
+export DOTNET_BUNDLE_EXTRACT_BASE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/h47-tasks"
+exec /opt/h47-tasks/tasks "$@"
+EOF
+  chmod 755 /usr/local/bin/tasks
+  install -D -m644 "$B/tasks/linux/Tasks.Linux/Assets/tasks.png" /usr/share/icons/hicolor/256x256/apps/h47-tasks.png
+  install -D -m644 "$B/tasks/linux/appimage/h47-tasks.desktop" /usr/share/applications/h47-tasks.desktop
+  gtk-update-icon-cache -q /usr/share/icons/hicolor 2>/dev/null || true
+  echo "Tasks installed: $(head -1 /opt/h47-tasks/.os-build-source 2>/dev/null)"
+fi
+
+# ------------------------------------------------------------------ H47 Invoices
+if [[ -d $B/invoices/client ]]; then
+  say "H47 Invoices"
+  build_deps rustc cargo libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev \
+    libsoup-3.0-dev libjavascriptcoregtk-4.1-dev
+  export CARGO_TARGET_DIR=$cache/invoices-target
+  (
+    cd "$B/invoices/client"
+    npm ci --no-audit --no-fund
+    # Hundreds of crates fetched in parallel can overwhelm the build's DNS: fetch them
+    # first, one connection at a time, with retries (they are cached for next time).
+    export CARGO_NET_RETRY=10 CARGO_HTTP_MULTIPLEXING=false
+    for try in 1 2 3; do
+      cargo fetch --manifest-path src-tauri/Cargo.toml && break
+      [[ $try == 3 ]] && { echo "could not download the Rust crates" >&2; exit 1; }
+      echo "crate download failed, trying again ($try/3)"; sleep 15
+    done
+    VITE_API_URL="$INVOICES_API_URL" npx --no-install tauri build --bundles deb --ci
+  )
+  deb=$(ls -t "$CARGO_TARGET_DIR"/release/bundle/deb/*.deb 2>/dev/null | head -1)
+  [[ -f $deb ]] || { echo "H47 Invoices did not build a .deb" >&2; exit 1; }
+  pkg=$(dpkg-deb -f "$deb" Package)
+  dpkg -s "$pkg" >/dev/null 2>&1 && apt-get purge -y "$pkg"
+  apt_install "$deb"
+  # Favourites and h47 know it as h47-invoices.desktop, whatever the package calls it.
+  desk=$(dpkg -L "$pkg" | grep -m1 '^/usr/share/applications/.*\.desktop$' || true)
+  if [[ -n $desk && $desk != /usr/share/applications/h47-invoices.desktop ]]; then
+    # a diversion moves it now and keeps it moved when the package is upgraded
+    dpkg-divert --quiet --local --rename --divert /usr/share/applications/h47-invoices.desktop --add "$desk"
+  fi
+  echo "H47 Invoices installed: $pkg $(dpkg-deb -f "$deb" Version) from $(head -1 "$B/invoices/.os-build-source" 2>/dev/null)"
+fi
+
 say "cleanup"
+apt-get autoremove --purge -y
 apt-get clean
-rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /root/.npm /root/.cache
+rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /root/.npm /root/.cache /root/.dotnet /root/.nuget
 find /var/log -type f -exec truncate -s0 {} +
 echo "apps ready"

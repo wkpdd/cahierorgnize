@@ -1,0 +1,18 @@
+# Files (Dolphin), Oasis compact: a grid of 48 px icons; small icons in the list views.
+# (ViewMode in view_properties: 0 icons, 1 details, 2 compact.)
+[General]
+GlobalViewProps=true
+ShowFullPath=false
+ShowStatusBar=true
+
+[IconsMode]
+IconSize=48
+PreviewSize=48
+
+[CompactMode]
+IconSize=22
+PreviewSize=22
+
+[DetailsMode]
+IconSize=16
+PreviewSize=16

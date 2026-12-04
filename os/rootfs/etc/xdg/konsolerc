@@ -1,0 +1,8 @@
+[Desktop Entry]
+DefaultProfile=Oasis.profile
+
+[KonsoleWindow]
+ShowMenuBarByDefault=false
+
+[MainWindow]
+ToolBarsMovable=Disabled

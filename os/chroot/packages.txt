@@ -274,8 +274,21 @@ bridge-utils
 usbutils
 pciutils
 
-# ---- Browser (from Mozilla's repository, see apt/preferences.d/mozilla.pref) ------------------
+# ---- Browsers -------------------------------------------------------------------------------------
+# Brave (Brave's repository, the default browser) and Firefox (Mozilla's repository, see
+# apt/preferences.d/mozilla.pref)
+brave-browser
 firefox
+
+# ---- Command line (the `h47` helper and the Oasis prompt use these) ------------------------------
+gum
+fzf
+starship
+zoxide
+eza
+bat
+glow
+gh
 
 # ---- System tools -------------------------------------------------------------------------------
 imagemagick
