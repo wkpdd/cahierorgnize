@@ -1,0 +1,44 @@
+# The Windows test machine: real Windows in a KVM virtual machine (near-native speed),
+# packaged by the dockur/windows image, which downloads and installs Windows by itself.
+# Do not run this file directly: use `windows-lab/lab up`, which fills in the variables
+# from ~/.local/share/windows-lab/lab.env.
+name: windows-lab
+
+services:
+  windows:
+    image: docker.io/dockurr/windows:${LAB_IMAGE_TAG:-latest}
+    container_name: windows-lab
+    environment:
+      VERSION: ${WIN_VERSION:-11}
+      LANGUAGE: ${WIN_LANGUAGE:-English}
+      REGION: ${WIN_REGION:-}
+      KEYBOARD: ${WIN_KEYBOARD:-}
+      RAM_SIZE: ${WIN_RAM:-8G}
+      CPU_CORES: ${WIN_CPUS:-4}
+      DISK_SIZE: ${WIN_DISK:-64G}
+      USERNAME: ${WIN_USER:-Docker}
+      PASSWORD: ${WIN_PASSWORD:-admin}
+      KEY: ${WIN_KEY:-}
+      # Extra QEMU arguments: the lab script puts USB passthrough devices here.
+      ARGUMENTS: ${LAB_QEMU_ARGS:-}
+    devices:
+      - /dev/kvm
+      - /dev/net/tun
+    # 189 = USB devices: lets devices plugged in later reach the VM without a restart.
+    device_cgroup_rules:
+      - "c 189:* rwm"
+    cap_add:
+      - NET_ADMIN
+    # Only reachable from this computer: the default Windows password is not a secret.
+    ports:
+      - 127.0.0.1:${LAB_WEB_PORT:-8006}:8006
+      - 127.0.0.1:${LAB_RDP_PORT:-3389}:3389/tcp
+      - 127.0.0.1:${LAB_RDP_PORT:-3389}:3389/udp
+      - 127.0.0.1:${LAB_SSH_PORT:-2222}:22
+    volumes:
+      - ${LAB_STORAGE:?run windows-lab/lab init first}:/storage
+      - ${LAB_OEM:?run windows-lab/lab init first}:/oem
+      - ${LAB_SHARED:?run windows-lab/lab init first}:/shared
+      - /dev/bus/usb:/dev/bus/usb
+    restart: unless-stopped
+    stop_grace_period: 2m

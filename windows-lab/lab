@@ -1,0 +1,479 @@
+#!/usr/bin/env bash
+# windows-lab: a real Windows machine on your Linux computer, driven from the terminal.
+# Run `windows-lab/lab help` for the commands. Details: windows-lab/README.md
+set -euo pipefail
+
+LAB_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+LAB_HOME="${LAB_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/windows-lab}"
+ENV_FILE="$LAB_HOME/lab.env"
+KEY="$LAB_HOME/ssh/id_ed25519"
+SNAPSHOTS="$LAB_HOME/snapshots"
+TMP="$LAB_HOME/tmp"
+CONTAINER=windows-lab
+DOCKER="${DOCKER:-docker}"
+PRINTER_NAME="Lab Thermal Printer"
+export LAB_STORAGE="$LAB_HOME/storage" LAB_OEM="$LAB_HOME/oem" LAB_SHARED="$LAB_HOME/shared"
+
+if [[ -t 1 ]]; then B=$'\e[1m' G=$'\e[32m' R=$'\e[31m' Y=$'\e[33m' C=$'\e[36m' N=$'\e[0m'; else B='' G='' R='' Y='' C='' N=''; fi
+say() { printf '%s==>%s %s\n' "$C" "$N" "$*"; }
+ok() { printf '  %s✔%s %s\n' "$G" "$N" "$*"; }
+warn() { printf '  %s!%s %s\n' "$Y" "$N" "$*"; }
+bad() { printf '  %s✘%s %s\n' "$R" "$N" "$*"; }
+die() { printf '%serror:%s %s\n' "$R" "$N" "$*" >&2; exit 1; }
+
+# ------------------------------------------------------------------ settings
+write_default_env() {
+  cat >"$ENV_FILE" <<'EOF'
+# windows-lab settings. After changing anything here, run: windows-lab/lab up
+# Settings marked (install) only apply to a NEW Windows install: lab destroy, then lab up.
+
+# (install) Windows version: 11, 10, 11l (LTSC, smaller), 2022 (Server) ...
+WIN_VERSION=11
+# (install) Test in the language your customers use: French, Arabic, English ...
+# A French Windows shows bugs with decimal commas (7 700,00), dates (04/12/2026), CSV ";".
+WIN_LANGUAGE=French
+WIN_REGION=fr-FR
+# (install) Empty = follows the language (French = AZERTY). Use en-US for a QWERTY keyboard.
+WIN_KEYBOARD=
+# (install) Windows account. Only reachable from this computer.
+WIN_USER=Docker
+WIN_PASSWORD=admin
+# (install) Optional Windows licence key. Empty = unactivated, fine for testing.
+WIN_KEY=
+# (install) Node.js major version installed in Windows: match "engines" in package.json.
+NODE_MAJOR=22
+# (install) Disk size. Can grow later, never shrink.
+WIN_DISK=64G
+
+# Resources given to Windows while it runs.
+WIN_RAM=8G
+WIN_CPUS=4
+
+# USB devices passed to Windows (vendor:product from `lab usb`), space separated.
+# Manage with: lab usb add 04b8:0202 / lab usb remove 04b8:0202
+USB_DEVICES=""
+
+# What `lab test` runs inside Windows, separated by ";"
+LAB_TEST_CMDS="npm test"
+
+# Ports on this computer (127.0.0.1 only).
+LAB_WEB_PORT=8006
+LAB_RDP_PORT=3389
+LAB_SSH_PORT=2222
+EOF
+}
+
+load_env() {
+  [[ -f $ENV_FILE ]] || die "not set up yet: run '$0 up' (or '$0 init')"
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+  WIN_USER=${WIN_USER:-Docker} WIN_PASSWORD=${WIN_PASSWORD:-admin}
+  LAB_SSH_PORT=${LAB_SSH_PORT:-2222} LAB_WEB_PORT=${LAB_WEB_PORT:-8006} LAB_RDP_PORT=${LAB_RDP_PORT:-3389}
+  LAB_QEMU_ARGS="$(usb_qemu_args)"
+  export LAB_QEMU_ARGS
+  SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
+            -o IdentitiesOnly=yes -o ServerAliveInterval=30)
+}
+
+set_env() { # set_env NAME VALUE: rewrite one line of lab.env
+  local name=$1 value=$2 tmp
+  tmp=$(mktemp)
+  if grep -q "^$name=" "$ENV_FILE"; then
+    awk -v n="$name" -v v="$value" 'index($0, n"=")==1 { print n"=\""v"\""; next } { print }' "$ENV_FILE" >"$tmp"
+  else
+    cp "$ENV_FILE" "$tmp"
+    printf '%s="%s"\n' "$name" "$value" >>"$tmp"
+  fi
+  mv "$tmp" "$ENV_FILE"
+}
+
+usb_qemu_args() {
+  local id args=()
+  for id in ${USB_DEVICES:-}; do
+    [[ $id =~ ^([0-9a-fA-F]{4}):([0-9a-fA-F]{4})$ ]] ||
+      die "bad USB id '$id' in $ENV_FILE (expected vendor:product, like 04b8:0202)"
+    args+=("-device usb-host,vendorid=0x${BASH_REMATCH[1]},productid=0x${BASH_REMATCH[2]}")
+  done
+  echo "${args[*]:-}"
+}
+
+compose() { $DOCKER compose -f "$LAB_DIR/compose.yml" --env-file "$ENV_FILE" "$@"; }
+running() { [[ "$($DOCKER inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null || true)" == true ]]; }
+win_ssh() { ssh "${SSH_OPTS[@]}" -p "$LAB_SSH_PORT" "$WIN_USER@127.0.0.1" "$@"; }
+win_put() { scp -q "${SSH_OPTS[@]}" -P "$LAB_SSH_PORT" "$1" "$WIN_USER@127.0.0.1:$2"; } # $2 is relative to the Windows home
+ssh_ready() {
+  ssh "${SSH_OPTS[@]}" -p "$LAB_SSH_PORT" -o ConnectTimeout=5 -o BatchMode=yes "$WIN_USER@127.0.0.1" 'exit 0' >/dev/null 2>&1
+}
+# Run a PowerShell script in Windows without any quoting problems.
+win_ps() { win_ssh "powershell -NoProfile -NonInteractive -EncodedCommand $(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)"; }
+
+# ------------------------------------------------------------------ commands
+cmd_init() {
+  mkdir -p "$LAB_STORAGE" "$LAB_OEM" "$LAB_SHARED" "$SNAPSHOTS" "$TMP" "$(dirname "$KEY")"
+  [[ -f $ENV_FILE ]] || { write_default_env; say "created settings: $ENV_FILE"; }
+  local tool
+  for tool in ssh scp ssh-keygen tar git iconv base64; do
+    command -v "$tool" >/dev/null || die "'$tool' is missing. Install it (Fedora: sudo dnf install openssh-clients git; Ubuntu: sudo apt install openssh-client git), or run '$0 doctor'."
+  done
+  [[ -f $KEY ]] || ssh-keygen -q -t ed25519 -N '' -C windows-lab -f "$KEY"
+  load_env
+  # Files Windows runs at the end of its installation (copied to C:\OEM).
+  sed 's/\r*$/\r/' "$LAB_DIR/guest/install.bat" >"$LAB_OEM/install.bat"
+  cp "$LAB_DIR/guest/setup.ps1" "$LAB_OEM/setup.ps1"
+  cp "$KEY.pub" "$LAB_OEM/lab_key.pub"
+  printf '%s' "${NODE_MAJOR:-22}" >"$LAB_OEM/node-major.txt"
+}
+
+preflight() {
+  command -v "$DOCKER" >/dev/null || die "Docker is not installed. See windows-lab/README.md, step 1."
+  $DOCKER info >/dev/null 2>&1 || die "cannot talk to Docker. Is it running, and are you in the 'docker' group? (sudo usermod -aG docker \$USER, then log out and in)"
+  [[ -e /dev/kvm ]] || die "/dev/kvm is missing: turn on virtualization (Intel VT-x / AMD-V / SVM) in your BIOS. Run '$0 doctor'."
+}
+
+cmd_up() {
+  cmd_init
+  preflight
+  say "starting Windows (${WIN_VERSION:-11}, ${WIN_LANGUAGE:-English}, ${WIN_RAM:-8G} RAM, ${WIN_CPUS:-4} CPUs)"
+  [[ -n ${USB_DEVICES:-} ]] && say "USB devices passed to Windows: $USB_DEVICES"
+  compose up -d
+  cmd_wait
+  if [[ -z "$(ls -A "$SNAPSHOTS" 2>/dev/null)" ]]; then
+    printf '\n%sTip:%s save this fresh Windows now, so you can always go back to it:\n    %s snapshot clean\n' "$B" "$N" "$0"
+  fi
+}
+
+cmd_wait() {
+  load_env
+  local timeout=${1:-5400} start=$SECONDS shown=$SECONDS
+  running || die "Windows is not running: '$0 up'"
+  ssh_ready && { ok "Windows is ready (ssh -p $LAB_SSH_PORT, RDP 127.0.0.1:$LAB_RDP_PORT)"; return; }
+  say "waiting for Windows. The first time it downloads and installs itself: 20 to 60 minutes."
+  say "watch it here: http://127.0.0.1:$LAB_WEB_PORT  (Ctrl-C is safe: it keeps going, run '$0 wait' later)"
+  until ssh_ready; do
+    running || die "Windows stopped. Look at '$0 logs'."
+    (( SECONDS - start > timeout )) && die "Windows did not answer after $((timeout / 60)) min. Open http://127.0.0.1:$LAB_WEB_PORT to see what it is doing, and look at C:\\OEM\\setup.log in Windows."
+    if (( SECONDS - shown >= 60 )); then printf '  ... %d min\n' $(((SECONDS - start) / 60)); shown=$SECONDS; fi
+    sleep 10
+  done
+  ok "Windows is ready after $(((SECONDS - start) / 60)) min"
+}
+
+cmd_down() { load_env; say "shutting Windows down (up to 2 min)"; compose stop; }
+
+cmd_destroy() {
+  load_env
+  printf 'This deletes the Windows disk in %s (snapshots in %s are kept).\nType "destroy" to confirm: ' "$LAB_STORAGE" "$SNAPSHOTS"
+  local answer; read -r answer
+  [[ $answer == destroy ]] || die "cancelled"
+  compose down
+  rm -rf "${LAB_STORAGE:?}"
+  mkdir -p "$LAB_STORAGE"
+  ok "Windows deleted. '$0 up' installs a new one."
+}
+
+cmd_status() {
+  load_env
+  if running; then ok "running"; else warn "stopped ('$0 up' to start)"; fi
+  if running && ssh_ready; then ok "ready: '$0 ssh', '$0 rdp', web view http://127.0.0.1:$LAB_WEB_PORT"
+  elif running; then warn "not answering on SSH yet (installing or booting?): http://127.0.0.1:$LAB_WEB_PORT"; fi
+  printf '  disk:      %s (%s used)\n' "$LAB_STORAGE" "$(du -sh "$LAB_STORAGE" 2>/dev/null | cut -f1)"
+  printf '  settings:  %s\n' "$ENV_FILE"
+  printf '  USB:       %s\n' "${USB_DEVICES:-none}"
+  printf '  snapshots: %s\n' "$(snapshot_names)"
+}
+
+cmd_ssh() {
+  load_env
+  if (($#)); then win_ssh "$*"; else ssh -t "${SSH_OPTS[@]}" -p "$LAB_SSH_PORT" "$WIN_USER@127.0.0.1"; fi
+}
+
+cmd_rdp() {
+  load_env
+  local bin
+  for bin in xfreerdp3 xfreerdp sdl-freerdp3 sdl-freerdp; do
+    if command -v "$bin" >/dev/null; then
+      exec "$bin" "/v:127.0.0.1:$LAB_RDP_PORT" "/u:$WIN_USER" "/p:$WIN_PASSWORD" /cert:ignore \
+        /dynamic-resolution +clipboard "$@"
+    fi
+  done
+  die "no RDP client found. Install FreeRDP (Fedora: sudo dnf install freerdp; Ubuntu: sudo apt install freerdp3-x11) or use Remmina with 127.0.0.1:$LAB_RDP_PORT, user $WIN_USER, password $WIN_PASSWORD"
+}
+
+cmd_web() { load_env; xdg-open "http://127.0.0.1:$LAB_WEB_PORT" >/dev/null 2>&1 || echo "http://127.0.0.1:$LAB_WEB_PORT"; }
+cmd_logs() { $DOCKER logs -f --tail 100 "$CONTAINER"; }
+
+snapshot_names() {
+  local d names=()
+  for d in "$SNAPSHOTS"/*/; do [[ -d $d && $d != *.partial/ ]] && names+=("$(basename "$d")"); done
+  echo "${names[*]:-none}"
+}
+
+check_name() { [[ $1 =~ ^[A-Za-z0-9._-]+$ ]] || die "snapshot names use letters, digits, . _ - only"; }
+
+cmd_snapshot() {
+  load_env
+  local name=${1:-clean} was_running=0
+  check_name "$name"
+  [[ -e $SNAPSHOTS/$name ]] && die "snapshot '$name' exists. Delete it first: $0 snapshot-delete $name"
+  [[ -n "$(ls -A "$LAB_STORAGE" 2>/dev/null)" ]] || die "there is no Windows to save yet: '$0 up'"
+  running && { was_running=1; cmd_down; }
+  say "saving snapshot '$name' (a full copy of the disk: instant on btrfs/xfs, a few minutes elsewhere)"
+  rm -rf "$SNAPSHOTS/$name.partial"
+  cp -a --reflink=auto "$LAB_STORAGE" "$SNAPSHOTS/$name.partial"
+  mv "$SNAPSHOTS/$name.partial" "$SNAPSHOTS/$name"
+  ok "snapshot '$name' saved ($(du -sh "$SNAPSHOTS/$name" | cut -f1)). Go back to it any time: $0 reset $name"
+  ((was_running)) && { compose up -d; cmd_wait; }
+  return 0
+}
+
+cmd_reset() {
+  load_env
+  local name=${1:-clean}
+  check_name "$name"
+  [[ -d $SNAPSHOTS/$name ]] || die "no snapshot '$name'. Existing: $(snapshot_names)"
+  running && cmd_down
+  say "restoring Windows to snapshot '$name'"
+  rm -rf "${LAB_STORAGE:?}"
+  cp -a --reflink=auto "$SNAPSHOTS/$name" "$LAB_STORAGE"
+  preflight
+  compose up -d
+  cmd_wait 900
+}
+
+cmd_snapshots() {
+  load_env
+  local d
+  for d in "$SNAPSHOTS"/*/; do
+    [[ -d $d && $d != *.partial/ ]] || continue
+    printf '  %-20s %6s  %s\n' "$(basename "$d")" "$(du -sh "$d" | cut -f1)" "$(date -r "$d" '+%Y-%m-%d %H:%M')"
+  done
+}
+
+cmd_snapshot_delete() {
+  load_env
+  [[ -n ${1:-} ]] || die "usage: $0 snapshot-delete NAME"
+  check_name "$1"
+  [[ -d $SNAPSHOTS/$1 ]] || die "no snapshot '$1'"
+  rm -rf "${SNAPSHOTS:?}/$1"
+  ok "deleted snapshot '$1'"
+}
+
+# Send the current project (git-tracked and new files, not node_modules) to Windows and
+# run commands in it. Each argument is one command line.
+run_in_windows() {
+  local project_dir name rc
+  project_dir=${LAB_PROJECT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}
+  name=$(basename "$project_dir" | tr -c 'A-Za-z0-9._\n-' '_')
+  mkdir -p "$TMP"
+  running || { preflight; compose up -d; }
+  ssh_ready || cmd_wait 900
+
+  say "sending $project_dir to Windows (C:\\lab\\$name)"
+  (
+    cd "$project_dir"
+    if git rev-parse --git-dir >/dev/null 2>&1; then
+      git ls-files -z --cached --others --exclude-standard |
+        while IFS= read -r -d '' f; do if [[ -e $f ]]; then printf '%s\0' "$f"; fi; done
+    else
+      find . -path ./node_modules -prune -o -path ./.git -prune -o -type f -print0
+    fi | tar --null -czf "$TMP/app.tgz" -T -
+  )
+  printf '%s\n' "$@" >"$TMP/commands.txt"
+  win_put "$TMP/app.tgz" windows-lab-app.tgz
+  win_put "$TMP/commands.txt" windows-lab-commands.txt
+  win_put "$LAB_DIR/guest/run.ps1" windows-lab-run.ps1
+
+  set +e
+  win_ssh "powershell -NoProfile -ExecutionPolicy Bypass -File windows-lab-run.ps1 -Project $name"
+  rc=$?
+  set -e
+  echo
+  if ((rc == 0)); then printf '%s%sPASSED ON WINDOWS%s\n' "$B" "$G" "$N"; else printf '%s%sFAILED ON WINDOWS%s (exit code %d)\n' "$B" "$R" "$N" "$rc"; fi
+  return "$rc"
+}
+
+cmd_test() {
+  load_env
+  if [[ ${1:-} == --fresh ]]; then
+    shift
+    [[ -d $SNAPSHOTS/clean ]] || die "--fresh needs a snapshot called 'clean': run '$0 snapshot clean' once"
+    cmd_reset clean
+  fi
+  local cmds=("$@")
+  if ((${#cmds[@]} == 0)); then
+    IFS=';' read -r -a cmds <<<"${LAB_TEST_CMDS:-npm test}"
+  fi
+  run_in_windows "${cmds[@]}"
+}
+
+cmd_run() {
+  load_env
+  (($#)) || die "usage: $0 run COMMAND...   (for example: $0 run npm run build)"
+  run_in_windows "$*"
+}
+
+cmd_usb() {
+  load_env
+  local action=${1:-list} id
+  case $action in
+    list)
+      say "USB devices on this computer (vendor:product). Pass one to Windows with: $0 usb add ID"
+      if command -v lsusb >/dev/null; then
+        lsusb | while read -r line; do
+          id=$(grep -o 'ID [0-9a-fA-F]\{4\}:[0-9a-fA-F]\{4\}' <<<"$line" | cut -c4-)
+          if [[ " ${USB_DEVICES:-} " == *" $id "* ]]; then printf '  %s→ Windows%s %s\n' "$G" "$N" "$line"; else printf '            %s\n' "$line"; fi
+        done
+      else
+        for d in /sys/bus/usb/devices/*/idVendor; do
+          d=$(dirname "$d")
+          printf '  %s:%s %s %s\n' "$(cat "$d/idVendor")" "$(cat "$d/idProduct")" "$(cat "$d/manufacturer" 2>/dev/null)" "$(cat "$d/product" 2>/dev/null)"
+        done
+      fi
+      ;;
+    add | remove)
+      id=${2:-}
+      [[ $id =~ ^[0-9a-fA-F]{4}:[0-9a-fA-F]{4}$ ]] || die "usage: $0 usb $action VENDOR:PRODUCT (see '$0 usb')"
+      id=${id,,}
+      local list=" ${USB_DEVICES:-} "
+      list=${list// $id / }
+      [[ $action == add ]] && list+="$id"
+      list=$(xargs <<<"$list")
+      set_env USB_DEVICES "$list"
+      ok "USB passthrough is now: ${list:-none}"
+      say "apply it with '$0 up' (Windows restarts). The device then belongs to Windows, not Linux, while the VM runs."
+      ;;
+    *) die "usage: $0 usb [list | add ID | remove ID]" ;;
+  esac
+}
+
+cmd_printer() {
+  case ${1:-} in
+    serve) shift; exec node "$LAB_DIR/virtual-printer/server.mjs" "$@" ;;
+    sample) shift; exec node "$LAB_DIR/virtual-printer/sample-receipt.mjs" "$@" ;;
+  esac
+  load_env
+  ssh_ready || die "Windows is not ready: '$0 up'"
+  if [[ ${1:-} == test ]]; then
+    win_ps "\"Bonjour depuis Windows - test d'impression\`n\$(Get-Date)\`n\" | Out-Printer -Name '$PRINTER_NAME'"
+    ok "Windows sent a test page to '$PRINTER_NAME' through its print spooler"
+    return
+  fi
+  local host=${1:-} port=${2:-9100}
+  if [[ -z $host ]]; then # this computer, as seen from inside the VM's network
+    host=$($DOCKER inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' "$CONTAINER")
+  fi
+  [[ $host =~ ^[A-Za-z0-9.:-]+$ && $port =~ ^[0-9]+$ ]] || die "usage: $0 printer [HOST [PORT]]"
+  say "adding '$PRINTER_NAME' in Windows -> $host:$port (raw TCP, like a network receipt printer)"
+  win_ps "
+\$ErrorActionPreference = 'Stop'
+\$port = 'LAB_${host}_${port}'
+if (-not (Get-PrinterPort -Name \$port -ErrorAction SilentlyContinue)) {
+  Add-PrinterPort -Name \$port -PrinterHostAddress '$host' -PortNumber $port
+}
+Add-PrinterDriver -Name 'Generic / Text Only' -ErrorAction SilentlyContinue
+if (Get-Printer -Name '$PRINTER_NAME' -ErrorAction SilentlyContinue) {
+  Set-Printer -Name '$PRINTER_NAME' -PortName \$port
+} else {
+  Add-Printer -Name '$PRINTER_NAME' -DriverName 'Generic / Text Only' -PortName \$port
+}
+"
+  ok "done. Your Windows app can now print to '$PRINTER_NAME'."
+  if [[ -z ${1:-} ]]; then
+    say "start the virtual printer on this computer:  npm run printer:virtual"
+    say "then try it from Windows:                     $0 printer test"
+  fi
+}
+
+cmd_doctor() {
+  [[ -f $ENV_FILE ]] && load_env
+  local ram_kb disk_kb
+  say "checking this computer"
+  if grep -Eq 'vmx|svm' /proc/cpuinfo; then ok "CPU supports virtualization"; else bad "CPU virtualization (VT-x / AMD-V) not visible: enable it in the BIOS"; fi
+  if [[ -e /dev/kvm ]]; then ok "/dev/kvm exists"; else bad "/dev/kvm missing: enable virtualization in the BIOS, then: sudo modprobe kvm_intel (or kvm_amd)"; fi
+  if command -v "$DOCKER" >/dev/null; then ok "docker installed"; else bad "docker not installed"; fi
+  if $DOCKER info >/dev/null 2>&1; then ok "docker daemon reachable"; else bad "docker daemon not reachable (running? in the docker group?)"; fi
+  if $DOCKER compose version >/dev/null 2>&1; then ok "docker compose installed"; else bad "docker compose plugin missing"; fi
+  ram_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+  if ((ram_kb >= 15 * 1024 * 1024)); then ok "RAM: $((ram_kb / 1024 / 1024)) GB"; else warn "RAM: $((ram_kb / 1024 / 1024)) GB. 16 GB or more is comfortable; lower WIN_RAM in lab.env"; fi
+  mkdir -p "$LAB_HOME"
+  disk_kb=$(df -Pk "$LAB_HOME" | awk 'NR==2 {print $4}')
+  if ((disk_kb >= 60 * 1024 * 1024)); then ok "free disk in $LAB_HOME: $((disk_kb / 1024 / 1024)) GB"; else warn "free disk in $LAB_HOME: $((disk_kb / 1024 / 1024)) GB (Windows needs ~30 GB, each snapshot ~25 GB). Move it with LAB_HOME=/bigdisk/windows-lab"; fi
+  local tool
+  for tool in ssh scp ssh-keygen git tar iconv base64; do
+    if command -v "$tool" >/dev/null; then ok "$tool"; else bad "$tool missing"; fi
+  done
+  if command -v node >/dev/null; then ok "node $(node --version) (for the virtual printer)"; else warn "node missing (needed for the virtual printer)"; fi
+  if command -v lsusb >/dev/null; then ok "lsusb"; else warn "lsusb missing (package usbutils): '$0 usb' shows less"; fi
+  if command -v xfreerdp3 >/dev/null || command -v xfreerdp >/dev/null || command -v sdl-freerdp3 >/dev/null; then ok "FreeRDP (for '$0 rdp')"; else warn "FreeRDP missing: '$0 rdp' needs it (the web view works without)"; fi
+}
+
+cmd_help() {
+  cat <<EOF
+${B}windows-lab${N}: a real Windows machine on this Linux computer, for testing your apps.
+
+${B}Daily use${N}
+  lab test                 send this project to Windows and run its tests there
+  lab test --fresh         same, on a freshly restored Windows ("a new customer PC")
+  lab test "npm run build" "npm test"     run these commands instead
+  lab run npm run build    run one command in the project, in Windows
+  lab rdp                  open the Windows desktop (FreeRDP)
+  lab web                  open the Windows screen in the browser
+  lab ssh [command]        PowerShell inside Windows
+
+${B}Machine${N}
+  lab up                   create / start Windows (the first time installs it by itself)
+  lab down                 shut Windows down
+  lab status               what is running, where, how big
+  lab wait                 wait until Windows answers
+  lab logs                 the VM's console log
+  lab destroy              delete the Windows disk (snapshots are kept)
+  lab doctor               check this computer is ready
+
+${B}Snapshots${N} (save Windows and go back in seconds)
+  lab snapshot [name]      save the current Windows (default name: clean)
+  lab reset [name]         go back to a snapshot
+  lab snapshots            list them
+  lab snapshot-delete NAME
+
+${B}Devices${N}
+  lab usb                  list USB devices on this computer
+  lab usb add ID           give a USB device (printer, scanner, drawer...) to Windows
+  lab usb remove ID
+  lab printer [HOST PORT]  add "$PRINTER_NAME" in Windows (default: the virtual printer here)
+  lab printer test         print a test page from Windows through its print spooler
+  lab printer serve        run the virtual thermal printer (same as npm run printer:virtual)
+  lab printer sample [HOST PORT]   send a sample ESC/POS receipt to a printer
+
+Settings: $ENV_FILE
+EOF
+}
+
+main() {
+  local cmd=${1:-help}
+  (($#)) && shift
+  case $cmd in
+    init) cmd_init; ok "ready. Next: $0 up" ;;
+    up | start) cmd_up ;;
+    down | stop) cmd_down ;;
+    destroy) cmd_destroy ;;
+    status) cmd_status ;;
+    wait) cmd_wait "$@" ;;
+    ssh) cmd_ssh "$@" ;;
+    rdp) cmd_rdp "$@" ;;
+    web) cmd_web ;;
+    logs) cmd_logs ;;
+    snapshot) cmd_snapshot "$@" ;;
+    reset) cmd_reset "$@" ;;
+    snapshots) cmd_snapshots ;;
+    snapshot-delete) cmd_snapshot_delete "$@" ;;
+    test) cmd_test "$@" ;;
+    run) cmd_run "$@" ;;
+    usb) cmd_usb "$@" ;;
+    printer) cmd_printer "$@" ;;
+    doctor) cmd_doctor ;;
+    help | -h | --help) cmd_help ;;
+    *) die "unknown command '$cmd'. See: $0 help" ;;
+  esac
+}
+
+main "$@"

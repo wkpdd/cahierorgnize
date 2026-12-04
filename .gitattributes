@@ -1,0 +1,8 @@
+# Same line endings on Linux and Windows checkouts: LF everywhere,
+# except Windows batch files, which cmd.exe needs in CRLF.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.pdf binary

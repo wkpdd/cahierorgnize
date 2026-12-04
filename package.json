@@ -14,7 +14,10 @@
     "build": "vite build && tsc -p server/tsconfig.json",
     "start": "node --disable-warning=ExperimentalWarning server/dist/server/src/index.js",
     "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:windows": "bash windows-lab/lab test",
+    "lab": "bash windows-lab/lab",
+    "printer:virtual": "node windows-lab/virtual-printer/server.mjs"
   },
   "dependencies": {
     "express": "^5.3.0",
