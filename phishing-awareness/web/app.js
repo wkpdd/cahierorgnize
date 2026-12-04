@@ -57,7 +57,14 @@
     (views[view] || renderHome)();
     main.scrollTop = 0;
     window.scrollTo(0, 0);
-    if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
+    // Update the URL hash for deep-linking. Wrapped because some older browsers
+    // throw on history.replaceState from a file:// page; navigation still works
+    // without it, so we just ignore any failure.
+    try {
+      if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
+    } catch (e) {
+      try { location.hash = view; } catch (e2) { /* ignore — routing still works */ }
+    }
   }
 
   nav.addEventListener("click", (e) => {
