@@ -9,6 +9,9 @@
 #   os/build.sh --docker [...]       build inside a Docker container (any Linux, or
 #                                    Windows with Docker Desktop + WSL2): no other tools needed
 #
+# Where files go: WORK_DIR (default os/work, must be a Linux filesystem: ext4/btrfs/xfs,
+# never NTFS or /mnt/c) and OUT_DIR (default os/out, any filesystem, e.g. /mnt/d/dev/myos).
+#
 # Result: os/out/<id>-<version>-amd64.iso (+ .sha256)
 set -euo pipefail
 
@@ -19,7 +22,7 @@ source "$OS_DIR/config.env"
 WORK="${WORK_DIR:-$OS_DIR/work}"
 CHROOT="$WORK/chroot"
 ISO_TREE="$WORK/iso"
-OUT="$OS_DIR/out"
+OUT="${OUT_DIR:-$OS_DIR/out}"
 ISO_NAME="${BRAND_ID}-${BRAND_VERSION}-amd64.iso"
 STAGES=(bootstrap system iso)
 HOST_PACKAGES=(debootstrap squashfs-tools xorriso grub-pc-bin grub-common mtools dosfstools
@@ -61,8 +64,14 @@ run_in_docker() {
   for a in http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY; do
     [[ -n ${!a:-} ]] && env_args+=(-e "$a=${!a}")
   done
+  # Work files live in a Docker volume (a Linux filesystem: required, NTFS cannot hold
+  # a Linux system). Only the finished ISO lands in the project folder (or OUT_DIR).
+  local out_host=${OUT_DIR:-$OS_DIR/out}
+  mkdir -p "$out_host"
   exec docker run --rm --privileged --network host "${env_args[@]}" \
-    -v "$REPO_DIR:/src" -w /src "$image" \
+    -v "$REPO_DIR:/src" -v "${BRAND_ID}-build-work:/work" -v "$out_host:/out" \
+    -e WORK_DIR=/work -e OUT_DIR=/out ${BUILD_EXTRA_CA:+-e BUILD_EXTRA_CA="$BUILD_EXTRA_CA"} \
+    -w /src "$image" \
     bash -c "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ${HOST_PACKAGES[*]} >/dev/null && os/build.sh ${args[*]}"
 }
 
@@ -320,12 +329,16 @@ main() {
       --clean) from=bootstrap ;;
       --from) from=${2:-}; shift ;;
       --only) only=${2:-}; shift ;;
-      -h | --help) sed -n '2,14p' "$0"; exit 0 ;;
+      -h | --help) awk 'NR>1 && !/^#/{exit} NR>1' "$0"; exit 0 ;;
       *) die "unknown option $1 (see --help)" ;;
     esac
     shift
   done
   validate_config
+  case $(stat -f -c %T "$(dirname "$WORK")" 2>/dev/null) in
+    v9fs | 9p | fuseblk | ntfs | ntfs3 | vfat | msdos | exfat | smb2 | cifs)
+      die "WORK_DIR ($WORK) is on a Windows/network filesystem, which cannot hold a Linux system. Use a folder inside WSL/Linux, e.g. WORK_DIR=\$HOME/myos-work (OUT_DIR may stay on D:)." ;;
+  esac
   ((EUID == 0)) || die "run as root: sudo $0 $*   (or: $0 --docker)"
   ensure_host_tools
   mkdir -p "$WORK"
