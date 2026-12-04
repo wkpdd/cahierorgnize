@@ -1,0 +1,45 @@
+# Boot menu of the @BRAND_NAME@ live / install disc (BIOS and UEFI).
+set default=0
+set timeout=10
+set timeout_style=menu
+
+if loadfont /boot/grub/unicode.pf2; then
+  insmod all_video
+  insmod gfxterm
+  insmod png
+  set gfxmode=1920x1080,1600x900,1366x768,1280x1024,1024x768,auto
+  set gfxpayload=keep
+  terminal_output gfxterm
+  loadfont /boot/grub/theme/dejavu-13.pf2
+  loadfont /boot/grub/theme/dejavu-16.pf2
+  loadfont /boot/grub/theme/dejavu-bold-24.pf2
+  insmod gfxmenu
+  set theme=/boot/grub/theme/theme.txt
+fi
+# Fallback colors when the graphical theme cannot load
+set menu_color_normal=light-gray/black
+set menu_color_highlight=white/blue
+
+menuentry "Try or Install @BRAND_NAME@" --id live {
+  set gfxpayload=keep
+  linux /casper/vmlinuz boot=casper quiet splash ---
+  initrd /casper/initrd
+}
+menuentry "@BRAND_NAME@ (safe graphics)" --id safe {
+  set gfxpayload=keep
+  linux /casper/vmlinuz boot=casper nomodeset quiet splash ---
+  initrd /casper/initrd
+}
+menuentry "@BRAND_NAME@ (copy to RAM, then remove the USB stick)" --id toram {
+  set gfxpayload=keep
+  linux /casper/vmlinuz boot=casper toram quiet splash ---
+  initrd /casper/initrd
+}
+menuentry "Check the disc / USB stick for errors" --id check {
+  linux /casper/vmlinuz boot=casper integrity-check quiet splash ---
+  initrd /casper/initrd
+}
+if [ "$grub_platform" = "efi" ]; then
+  menuentry "UEFI firmware settings" --id uefi { fwsetup }
+fi
+menuentry "Boot from the next drive" --id next { exit 1 }

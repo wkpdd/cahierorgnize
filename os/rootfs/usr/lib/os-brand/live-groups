@@ -1,0 +1,8 @@
+#!/bin/sh
+# Live session only: give the live user the same groups an installed user gets.
+. /etc/casper.conf 2>/dev/null || exit 0
+id "$USERNAME" >/dev/null 2>&1 || exit 0
+for g in docker libvirt kvm dialout lp lpadmin plugdev; do
+  getent group "$g" >/dev/null && usermod -aG "$g" "$USERNAME"
+done
+exit 0

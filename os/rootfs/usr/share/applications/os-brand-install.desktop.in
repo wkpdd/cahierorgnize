@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Install @BRAND_NAME@
+GenericName=Install the system on this computer
+Comment=Install @BRAND_NAME@ on this computer
+Exec=sh -c "pkexec calamares || sudo -E calamares"
+Icon=/usr/share/os-brand/logo-256.png
+Terminal=false
+Categories=System;
+Keywords=install;installer;calamares;

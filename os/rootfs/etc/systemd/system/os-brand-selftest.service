@@ -1,0 +1,12 @@
+[Unit]
+Description=Automated system self-test (only with osbrand.selftest on the kernel command line)
+ConditionKernelCommandLine=osbrand.selftest
+After=multi-user.target docker.service os-brand-live-groups.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/os-brand/selftest
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

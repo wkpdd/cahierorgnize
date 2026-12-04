@@ -1,0 +1,7 @@
+#!/bin/sh
+# Runs at login. In the live session, put the installer on the desktop.
+grep -qw 'boot=casper' /proc/cmdline || exit 0
+desk=$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")
+mkdir -p "$desk"
+cp /usr/share/applications/os-brand-install.desktop "$desk/"
+chmod +x "$desk/os-brand-install.desktop"

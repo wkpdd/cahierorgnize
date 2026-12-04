@@ -1,0 +1,4 @@
+# No Snap: every app is a normal .deb or a Flatpak.
+Package: snapd
+Pin: release a=*
+Pin-Priority: -10

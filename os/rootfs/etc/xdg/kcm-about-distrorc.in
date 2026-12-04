@@ -1,0 +1,5 @@
+[General]
+Name=@BRAND_NAME@
+LogoPath=/usr/share/os-brand/logo-256.png
+Website=@BRAND_URL@
+Variant=@BRAND_TAGLINE@

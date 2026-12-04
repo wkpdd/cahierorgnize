@@ -1,0 +1,62 @@
+#!/bin/bash
+# Automated check of the running system. Started only when the kernel command
+# line contains "osbrand.selftest" (os/test.sh --selftest does that), prints the
+# results on the serial console and powers off.
+exec > >(tee /dev/ttyS0 /dev/console) 2>&1
+export HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+pass=0 fail=0
+check() { # check "name" command...
+  local name=$1; shift
+  local out
+  if out=$("$@" 2>&1); then
+    pass=$((pass + 1)); echo "SELFTEST PASS $name ${out:+($(echo "$out" | head -1 | cut -c1-80))}"
+  else
+    fail=$((fail + 1)); echo "SELFTEST FAIL $name: $(echo "$out" | tail -3 | tr '\n' ' ' | cut -c1-300)"
+  fi
+}
+. /etc/os-release
+echo "SELFTEST START $PRETTY_NAME, kernel $(uname -r)"
+
+check "os-release name"        test "$NAME" = "@BRAND_NAME@"
+check "os-release keeps Ubuntu codename" test "$UBUNTU_CODENAME" = "@UBUNTU_SUITE@"
+check "lsb_release description" sh -c 'lsb_release -ds | grep -q "@BRAND_NAME@"'
+check "GRUB distributor"       grep -q 'GRUB_DISTRIBUTOR="@BRAND_NAME@"' /etc/default/grub.d/50-os-brand.cfg
+check "boot splash theme"      sh -c 'readlink -f /usr/share/plymouth/themes/default.plymouth | grep -q os-brand'
+check "About-this-system logo" test -s /usr/share/os-brand/logo-256.png
+check "desktop look-and-feel"  grep -q 'LookAndFeelPackage=org.osbrand.desktop' /etc/xdg/kdeglobals
+check "login screen enabled"   systemctl is-enabled sddm
+check "live user exists"       sh -c '. /etc/casper.conf; id "$USERNAME"'
+check "live user in docker"    sh -c '. /etc/casper.conf; id -nG "$USERNAME" | grep -qw docker'
+check "installer"              test -x /usr/bin/calamares
+check "installer branding"     test -f /etc/calamares/branding/os-brand/branding.desc
+check "installer settings"     sh -c 'grep -q "branding: os-brand" /etc/calamares/settings.conf'
+check "node"                   sh -c 'v=$(node --version) && echo $v && test ${v:1:2} -ge 22'
+check "npm"                    npm --version
+check "git"                    git --version
+check "docker engine"          sh -c 'for i in $(seq 60); do docker info >/dev/null 2>&1 && break; sleep 1; done; docker version --format "{{.Server.Version}}"'
+check "docker compose"         docker compose version
+check "vscode"                 dpkg-query -W -f '${Version}' code
+check "firefox from Mozilla"   sh -c 'dpkg-query -W -f "\${Version}" firefox && apt-cache policy firefox | grep -q packages.mozilla.org'
+check "no snap"                sh -c '! dpkg -s snapd >/dev/null 2>&1'
+check "flathub"                sh -c 'flatpak remotes --system | grep -q flathub'
+check "dotnet sdk"             dotnet --version
+check "mingw (Windows .exe compiler)" x86_64-w64-mingw32-gcc --version
+check "nsis (Windows installers)" makensis -VERSION
+check "qemu"                   qemu-system-x86_64 --version
+check "kvm modules"            sh -c 'modinfo kvm_intel >/dev/null && modinfo kvm_amd >/dev/null'
+check "libvirt"                systemctl is-enabled libvirtd
+check "virt-manager"           test -x /usr/bin/virt-manager
+check "windows-lab command"    sh -c 'lab help | grep -q windows-lab'
+check "printing service"       systemctl is-enabled cups
+check "virtual thermal printer" sh -c '
+  d=$(mktemp -d); cd "$d"
+  node /usr/share/os-brand/windows-lab/virtual-printer/server.mjs --port 19100 --http-port 0 --out "$d/out" >log 2>&1 &
+  p=$!; sleep 2
+  node /usr/share/os-brand/windows-lab/virtual-printer/sample-receipt.mjs 127.0.0.1 19100 >/dev/null; sleep 2
+  kill $p; grep -q "TOTAL TTC" log'
+check "timeshift"              test -x /usr/bin/timeshift
+check "firmware"               sh -c 'ls /lib/firmware | wc -l | awk "{exit !(\$1 > 50)}"'
+
+echo "SELFTEST RESULT: $pass passed, $fail failed"
+sleep 2
+systemctl poweroff

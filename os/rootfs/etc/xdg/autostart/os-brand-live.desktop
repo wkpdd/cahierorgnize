@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Live session setup
+Exec=/usr/lib/os-brand/live-desktop-setup
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=1

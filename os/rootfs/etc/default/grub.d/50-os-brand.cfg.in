@@ -1,0 +1,7 @@
+# @BRAND_NAME@ boot menu on the installed system
+GRUB_DISTRIBUTOR="@BRAND_NAME@"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"
+GRUB_TIMEOUT_STYLE=menu
+GRUB_TIMEOUT=5
+GRUB_GFXMODE=auto
+GRUB_THEME=/boot/grub/themes/os-brand/theme.txt
