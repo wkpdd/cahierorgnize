@@ -1,333 +1,1047 @@
 /*
- * content.js — all educational text for the trainer, kept separate from UI logic.
+ * content.js — all educational text for the trainer, in three languages
+ * (English / Français / العربية), kept separate from UI logic.
  *
- * Nothing here captures input. The "anatomy" section describes attacker behaviour
- * so learners can recognise and defend against it; it is intentionally conceptual
- * and contains no working attack code.
+ * Nothing here captures input. The "anatomy" section describes attacker
+ * behaviour so learners can recognise and defend against it; it is
+ * intentionally conceptual and contains no working attack code.
+ *
+ * Structure:
+ *   window.CONTENT[lang] = { ANATOMY, QUIZ, EXHIBITS, CHEATSHEET }
+ *   window.UI[lang]      = { chrome strings used by app.js }
+ * Domains, phone numbers and URLs are language-neutral and kept identical.
  */
 
-/* ------------------------------------------------------------------ *
- * MODULE 1 — Phishing Anatomy Explainer
- * Each stage: what happens, why it works on people, the red flags a
- * target can see, and the defence that stops it.
- * ------------------------------------------------------------------ */
-window.ANATOMY = [
-  {
-    id: "recon",
-    phase: "Stage 1",
-    title: "Target selection & recon",
-    icon: "🎯",
-    summary:
-      "The attacker picks who to hit and gathers public details to make the lure believable.",
-    what: [
-      "Chooses a group that is busy, trusting, and valuable — e.g. parents, who manage family accounts and are reachable through school groups and community chats.",
-      "Scrapes public info: names, a school's name, a child's team, recent events, profile photos — anything that makes a message feel personally addressed.",
-      "Buys or reuses a list of phone numbers / emails, often leaked in an unrelated breach.",
-    ],
-    why:
-      "A message that knows your name, your kid's school, or a recent event feels legitimate. Personalisation lowers suspicion before the real ask even arrives.",
-    flags: [
-      "A 'prize' or 'alert' that arrives out of nowhere but somehow knows a personal detail.",
-      "Contact on a channel the real organisation never uses to reach you.",
-    ],
-    defense: [
-      "Lock down social profiles; limit what's public (friends-only, hide contact info).",
-      "Assume details about you are find-able — treat 'they know my name' as zero proof of legitimacy.",
-    ],
-  },
-  {
-    id: "lure",
-    phase: "Stage 2",
-    title: "The lure (the bait message)",
-    icon: "✉️",
-    summary:
-      "A message — SMS, email, DM, or WhatsApp — dangles a reward or a threat and pushes you to click fast.",
-    what: [
-      "Common hooks: 'You've won a gift card', 'Your account will be disabled', 'Someone logged into your Facebook', 'Claim your child's school prize'.",
-      "Sender is spoofed or look-alike: a display name of 'Facebook Security' over a random address, or a number that isn't the real service.",
-      "A short link (bit.ly, or a look-alike domain) hides where the click really goes.",
-    ],
-    why:
-      "Two levers do the work: urgency ('act in 24 hours') shuts down careful thinking, and emotion (a prize, or fear for an account) makes you want it to be true.",
-    flags: [
-      "Urgency + reward/threat in the same message.",
-      "Greeting is generic ('Dear user') or oddly over-personalised.",
-      "Link text and real destination differ — hover (desktop) or long-press (mobile) to preview.",
-      "Small grammar/spacing errors, or a brand logo that's slightly off.",
-    ],
-    defense: [
-      "Never click links in unexpected prize/alert messages. Go to the site yourself by typing the address or using your own bookmark/app.",
-      "Verify through a second channel: call the known number, open the official app.",
-      "Report & delete. Forward suspicious SMS to your carrier's spam number; report phishing email in your mail app.",
-    ],
-  },
-  {
-    id: "domain",
-    phase: "Stage 3",
-    title: "The look-alike address",
-    icon: "🔗",
-    summary:
-      "The link leads to a web address that is close to the real one but not the real one.",
-    what: [
-      "Tricks include extra words (facebook-security-login.com), swapped characters (faceb00k.com), and look-alike letters from other alphabets (homoglyphs).",
-      "The real brand name is often pushed into a subdomain or path: facebook.com.verify-login.ru — the actual site is verify-login.ru.",
-      "A padlock (HTTPS) may still show — it only means the connection is encrypted, not that the site is honest.",
-    ],
-    why:
-      "People read the familiar word ('facebook') and stop. We skim addresses; attackers rely on that skim.",
-    flags: [
-      "The registrable domain (the part right before .com/.net, plus that ending) is NOT the brand you expect.",
-      "Extra hyphens, numbers-as-letters, or an unusual country ending.",
-      "The real login domain for Facebook is facebook.com — not any variation of it.",
-    ],
-    defense: [
-      "Read the address right-to-left: find the .com (or .org, etc.), and the word immediately before it is the true owner.",
-      "Use a password manager — it will refuse to autofill on a look-alike domain, which is a loud warning.",
-      "On mobile, tap the address bar to see the full URL; don't trust the truncated version.",
-    ],
-  },
-  {
-    id: "page",
-    phase: "Stage 4",
-    title: "The fake login page",
-    icon: "🪪",
-    summary:
-      "A pixel-for-pixel copy of the real login screen, built to make you type your username and password.",
-    what: [
-      "Attackers copy the real page's look (often by saving its public HTML/CSS) so it is visually identical.",
-      "What they CAN'T copy is the real web address, a valid certificate for that real address, or your password manager's trust in it.",
-      "The page's only job is to receive what you type — the next stage explains where it goes.",
-    ],
-    why:
-      "Visual trust is powerful: if it looks exactly right, we assume it is right, especially under the urgency planted earlier.",
-    flags: [
-      "The address bar is the ground truth — the page's looks are not. Check it every time before typing a password.",
-      "Your password manager doesn't offer to fill in the saved login.",
-      "Odd behaviour: it 'accepts' any password, or asks for extra info the real site never would (full card number, PIN, 2FA seed).",
-    ],
-    defense: [
-      "Make checking the address bar a habit before any password.",
-      "Turn on a passkey or phishing-resistant 2FA (security key / passkeys) — these are bound to the real domain and simply won't work on a fake one.",
-      "If in doubt, close the tab and reach the service through its app or your own bookmark.",
-    ],
-    demo: true, // UI renders the inert, watermarked teaching mock-up here.
-  },
-  {
-    id: "capture",
-    phase: "Stage 5",
-    title: "Credential capture (conceptual)",
-    icon: "📥",
-    summary:
-      "Whatever you type on the fake page is sent to the attacker instead of to the real service.",
-    what: [
-      "Conceptually, the fake page hands the typed text to a server the attacker controls, which records it.",
-      "More advanced kits relay your input to the real site live and even forward a one-time 2FA code you enter — this is why SMS codes alone aren't enough.",
-      "We describe this only so you understand the risk. This trainer implements none of it and captures nothing.",
-    ],
-    why:
-      "By the time text is submitted, the victim believes they are simply logging in. There is no visible 'theft' moment — that's what makes it effective.",
-    flags: [
-      "You can't see capture happen — which is exactly why you must stop earlier, at the link or the address bar.",
-      "Being asked to re-enter a password 'because it didn't work' (a sign your first entry was harvested).",
-    ],
-    defense: [
-      "Phishing-resistant 2FA (passkeys / hardware security keys) defeats even live-relay kits, because the credential is cryptographically tied to the real domain.",
-      "Never type a password you reached by clicking a message link.",
-      "Use unique passwords per site (a manager does this) so one capture can't unlock others.",
-    ],
-  },
-  {
-    id: "redirect",
-    phase: "Stage 6",
-    title: "The redirect (covering tracks)",
-    icon: "↪️",
-    summary:
-      "After capture, the fake page bounces you to the real website so nothing seems wrong.",
-    what: [
-      "You're sent to the genuine site — often its normal login or home page.",
-      "Frequently you now appear 'logged out', so you log in again on the REAL site and it works — reinforcing the belief that nothing bad happened.",
-      "The attacker already has what they typed; the smooth hand-off buys them time before you suspect anything.",
-    ],
-    why:
-      "A seamless ending removes the moment of doubt. 'It just logged me in, so it must have been fine' is the exact feeling the redirect manufactures.",
-    flags: [
-      "You suddenly have to log in 'again' right after clicking a message link.",
-      "A brief flash to an odd address before the real site loads.",
-    ],
-    defense: [
-      "Treat 'had to log in twice after a link' as a reason to change your password immediately from the real app.",
-      "Check your account's active-sessions / login-alerts page after anything suspicious.",
-    ],
-  },
-  {
-    id: "takeover",
-    phase: "Stage 7",
-    title: "Account takeover & spread",
-    icon: "🔥",
-    summary:
-      "With working credentials, the attacker logs in and uses the account — often to attack the victim's own contacts.",
-    what: [
-      "They may change the password/recovery details to lock the owner out, read private messages, or scam the victim's friends and family from a trusted account.",
-      "A parent's account becomes a springboard: the same prize message now goes to their contacts, from someone those people trust.",
-      "Stolen logins reused on other sites (email, banking) open far bigger doors — the real reason to never reuse passwords.",
-    ],
-    why:
-      "A message from a real, known account spreads faster and fools more people than any stranger could — the attack compounds.",
-    flags: [
-      "Friends mention odd messages 'from you'.",
-      "Login alerts from unfamiliar devices/locations; settings or recovery email changed without you.",
-    ],
-    defense: [
-      "If you suspect compromise: change the password from the real app, sign out all sessions, check recovery email/phone, enable passkeys/2FA.",
-      "Warn your contacts so the spread stops with you.",
-      "Never reuse the compromised password anywhere else — change it everywhere it was reused.",
-    ],
-  },
-];
-
-/* ------------------------------------------------------------------ *
- * MODULE 2 — Spot the Phish quiz bank
- * type: "choice"  -> options[], answer index, explain
- * ------------------------------------------------------------------ */
-window.QUIZ = [
-  {
-    q: "Which address is the REAL Facebook login page?",
-    options: [
-      "https://facebook.com/login",
-      "https://facebook.com.secure-login.ru/",
-      "https://faceb00k-login.com/",
-      "https://login-facebook-security.com/",
-    ],
-    answer: 0,
-    explain:
-      "Read right-to-left to find the real owner: the word just before the ending (.com) is the owner. Only the first has 'facebook' as that owner. In #2 the owner is 'secure-login.ru'; #3 uses zeros for o's; #4 is a different domain entirely.",
-  },
-  {
-    q: "A text says: 'CONGRATS! Your child's school selected you for a 500 gift card. Claim in 2 hours: bit.ly/xz9q'. What's the biggest red flag?",
-    options: [
-      "It mentions a gift card",
-      "Reward + tight deadline + a shortened link you can't verify",
-      "It was sent by SMS",
-      "It uses capital letters",
-    ],
-    answer: 1,
-    explain:
-      "The combination is the tell: an unexpected reward, artificial urgency ('2 hours'), and a hidden destination (shortened link). Any one is a caution; all three together is a classic lure. Go to the school's known contact directly instead of clicking.",
-  },
-  {
-    q: "You're on a login page. The design looks perfect. What is the single most reliable thing to check before typing your password?",
-    options: [
-      "That there's a padlock icon",
-      "That the logo looks correct",
-      "The actual web address in the address bar",
-      "That the page loaded quickly",
-    ],
-    answer: 2,
-    explain:
-      "Looks can be copied pixel-for-pixel; a padlock only means the connection is encrypted, not that the site is honest. The address bar — the true domain — is the ground truth a fake page cannot fake.",
-  },
-  {
-    q: "Your password manager normally fills your Facebook login automatically, but on this page it won't offer to. What does that most likely mean?",
-    options: [
-      "The password manager is broken",
-      "You should type the password manually",
-      "The page's domain doesn't match the real one — likely a fake",
-      "Facebook changed its login",
-    ],
-    answer: 2,
-    explain:
-      "A password manager ties each saved login to the exact real domain. If it won't autofill, the domain is different — a strong signal you're on a look-alike. Treat the silence as a warning, not an inconvenience.",
-  },
-  {
-    q: "Which login protection would still keep you safe even on a convincing fake page that relays your 2FA code in real time?",
-    options: [
-      "An SMS one-time code",
-      "A passkey or hardware security key",
-      "A longer password",
-      "A secret security question",
-    ],
-    answer: 1,
-    explain:
-      "Passkeys and hardware security keys are bound to the real website's domain, so they simply won't authenticate to a fake one — defeating even live-relay attacks. SMS codes, passwords, and security answers can all be typed into a fake page and forwarded.",
-  },
-  {
-    q: "An email from 'Facebook Security' <alerts@fb-secure-team.com> says your account will be deleted unless you confirm your password via the button. Best response?",
-    options: [
-      "Click the button and confirm quickly to save the account",
-      "Reply asking if it's real",
-      "Ignore the button; open the Facebook app yourself and check for any real alerts",
-      "Forward it to all your friends as a warning",
-    ],
-    answer: 2,
-    explain:
-      "Never act through the message's own button. Reach the service independently — open the official app or type the address yourself. The sender domain (fb-secure-team.com) isn't Facebook, and real services don't ask you to 'confirm your password' by email.",
-  },
-  {
-    q: "Right after clicking a 'prize' link and logging in, you're bounced to the normal Facebook site and asked to log in AGAIN, which works fine. What should you suspect?",
-    options: [
-      "Nothing — it logged in, so it's fine",
-      "Facebook was just slow",
-      "The first page may have been fake and captured your password",
-      "Your internet dropped",
-    ],
-    answer: 2,
-    explain:
-      "A redirect that makes you 'log in again' on the real site is a known cover-up move: the first (fake) page already captured your password. Change your password from the real app and sign out all sessions immediately.",
-  },
-  {
-    q: "Which habit most reduces the damage if ONE of your passwords is ever phished?",
-    options: [
-      "Changing your password every week",
-      "Using a unique password for every site (e.g. via a password manager)",
-      "Using a very long password everywhere",
-      "Never writing passwords down",
-    ],
-    answer: 1,
-    explain:
-      "Unique-per-site passwords mean a single stolen login can't be reused to open your other accounts (email, bank). A password manager makes this practical. Reuse is what turns one phish into a cascade.",
-  },
-  {
-    q: "On your phone, a link shows 'facebook.com' as the link text. How do you see where it REALLY goes before tapping?",
-    options: [
-      "Tap it quickly and watch",
-      "Long-press the link to preview the actual URL",
-      "Trust the visible text",
-      "Screenshot it",
-    ],
-    answer: 1,
-    explain:
-      "Link TEXT can say anything; it's not the destination. Long-press (iOS/Android) to preview the real URL without opening it. On desktop, hover to see it in the status bar.",
-  },
-  {
-    q: "A relative's Facebook messages you a 'funny video' link that then asks you to 'log in to continue watching.' What's the safest read?",
-    options: [
-      "It's from family, so it's safe to log in",
-      "Their account may be compromised; don't log in via that link",
-      "Log in but with a fake password first",
-      "Share it onward to check if others see it too",
-    ],
-    answer: 1,
-    explain:
-      "A trusted account can be the attacker. Legitimate videos don't make you re-enter your Facebook password. Don't log in through the link; message your relative another way to warn them their account may be hijacked.",
-  },
-];
-
-/* Short, printable cheat-sheet aimed at parents / less-technical users. */
-window.CHEATSHEET = {
-  title: "The 60-second parent's guide",
-  stop: [
-    "Didn't ask for it? Prize or scary warning out of the blue → slow down.",
-    "Urgency is a weapon. 'Act now / 24 hours' is designed to stop you thinking.",
-    "Never log in from a link. Open the real app or type the address yourself.",
+/* ================================================================== *
+ * ENGLISH
+ * ================================================================== */
+const EN = {
+  ANATOMY: [
+    {
+      id: "recon", phase: "Stage 1", title: "Target selection & recon", icon: "🎯",
+      summary: "The attacker picks who to hit and gathers public details to make the lure believable.",
+      what: [
+        "Chooses a group that is busy, trusting, and valuable — e.g. parents, who manage family accounts and are reachable through school groups and community chats.",
+        "Scrapes public info: names, a school's name, a child's team, recent events, profile photos — anything that makes a message feel personally addressed.",
+        "Buys or reuses a list of phone numbers / emails, often leaked in an unrelated breach.",
+      ],
+      why: "A message that knows your name, your kid's school, or a recent event feels legitimate. Personalisation lowers suspicion before the real ask even arrives.",
+      flags: [
+        "A 'prize' or 'alert' that arrives out of nowhere but somehow knows a personal detail.",
+        "Contact on a channel the real organisation never uses to reach you.",
+      ],
+      defense: [
+        "Lock down social profiles; limit what's public (friends-only, hide contact info).",
+        "Assume details about you are find-able — treat 'they know my name' as zero proof of legitimacy.",
+      ],
+    },
+    {
+      id: "lure", phase: "Stage 2", title: "The lure (the bait message)", icon: "✉️",
+      summary: "A message — SMS, email, DM, or WhatsApp — dangles a reward or a threat and pushes you to click fast.",
+      what: [
+        "Common hooks: 'You've won a gift card', 'Your account will be disabled', 'Someone logged into your Facebook', 'Claim your child's school prize'.",
+        "Sender is spoofed or look-alike: a display name of 'Facebook Security' over a random address, or a number that isn't the real service.",
+        "A short link (bit.ly, or a look-alike domain) hides where the click really goes.",
+      ],
+      why: "Two levers do the work: urgency ('act in 24 hours') shuts down careful thinking, and emotion (a prize, or fear for an account) makes you want it to be true.",
+      flags: [
+        "Urgency + reward/threat in the same message.",
+        "Greeting is generic ('Dear user') or oddly over-personalised.",
+        "Link text and real destination differ — hover (desktop) or long-press (mobile) to preview.",
+        "Small grammar/spacing errors, or a brand logo that's slightly off.",
+      ],
+      defense: [
+        "Never click links in unexpected prize/alert messages. Go to the site yourself by typing the address or using your own bookmark/app.",
+        "Verify through a second channel: call the known number, open the official app.",
+        "Report & delete. Forward suspicious SMS to your carrier's spam number; report phishing email in your mail app.",
+      ],
+    },
+    {
+      id: "domain", phase: "Stage 3", title: "The look-alike address", icon: "🔗",
+      summary: "The link leads to a web address that is close to the real one but not the real one.",
+      what: [
+        "Tricks include extra words (facebook-security-login.com), swapped characters (faceb00k.com), and look-alike letters from other alphabets (homoglyphs).",
+        "The real brand name is often pushed into a subdomain or path: facebook.com.verify-login.ru — the actual site is verify-login.ru.",
+        "A padlock (HTTPS) may still show — it only means the connection is encrypted, not that the site is honest.",
+      ],
+      why: "People read the familiar word ('facebook') and stop. We skim addresses; attackers rely on that skim.",
+      flags: [
+        "The registrable domain (the part right before .com/.net, plus that ending) is NOT the brand you expect.",
+        "Extra hyphens, numbers-as-letters, or an unusual country ending.",
+        "The real login domain for Facebook is facebook.com — not any variation of it.",
+      ],
+      defense: [
+        "Read the address right-to-left: find the .com (or .org, etc.), and the word immediately before it is the true owner.",
+        "Use a password manager — it will refuse to autofill on a look-alike domain, which is a loud warning.",
+        "On mobile, tap the address bar to see the full URL; don't trust the truncated version.",
+      ],
+    },
+    {
+      id: "page", phase: "Stage 4", title: "The fake login page", icon: "🪪",
+      summary: "A pixel-for-pixel copy of the real login screen, built to make you type your username and password.",
+      what: [
+        "Attackers copy the real page's look (often by saving its public HTML/CSS) so it is visually identical.",
+        "What they CAN'T copy is the real web address, a valid certificate for that real address, or your password manager's trust in it.",
+        "The page's only job is to receive what you type — the next stage explains where it goes.",
+      ],
+      why: "Visual trust is powerful: if it looks exactly right, we assume it is right, especially under the urgency planted earlier.",
+      flags: [
+        "The address bar is the ground truth — the page's looks are not. Check it every time before typing a password.",
+        "Your password manager doesn't offer to fill in the saved login.",
+        "Odd behaviour: it 'accepts' any password, or asks for extra info the real site never would (full card number, PIN, 2FA seed).",
+      ],
+      defense: [
+        "Make checking the address bar a habit before any password.",
+        "Turn on a passkey or phishing-resistant 2FA (security key / passkeys) — these are bound to the real domain and simply won't work on a fake one.",
+        "If in doubt, close the tab and reach the service through its app or your own bookmark.",
+      ],
+      demo: true,
+    },
+    {
+      id: "capture", phase: "Stage 5", title: "Credential capture (conceptual)", icon: "📥",
+      summary: "Whatever you type on the fake page is sent to the attacker instead of to the real service.",
+      what: [
+        "Conceptually, the fake page hands the typed text to a server the attacker controls, which records it.",
+        "More advanced kits relay your input to the real site live and even forward a one-time 2FA code you enter — this is why SMS codes alone aren't enough.",
+        "We describe this only so you understand the risk. This trainer implements none of it and captures nothing.",
+      ],
+      why: "By the time text is submitted, the victim believes they are simply logging in. There is no visible 'theft' moment — that's what makes it effective.",
+      flags: [
+        "You can't see capture happen — which is exactly why you must stop earlier, at the link or the address bar.",
+        "Being asked to re-enter a password 'because it didn't work' (a sign your first entry was harvested).",
+      ],
+      defense: [
+        "Phishing-resistant 2FA (passkeys / hardware security keys) defeats even live-relay kits, because the credential is cryptographically tied to the real domain.",
+        "Never type a password you reached by clicking a message link.",
+        "Use unique passwords per site (a manager does this) so one capture can't unlock others.",
+      ],
+    },
+    {
+      id: "redirect", phase: "Stage 6", title: "The redirect (covering tracks)", icon: "↪️",
+      summary: "After capture, the fake page bounces you to the real website so nothing seems wrong.",
+      what: [
+        "You're sent to the genuine site — often its normal login or home page.",
+        "Frequently you now appear 'logged out', so you log in again on the REAL site and it works — reinforcing the belief that nothing bad happened.",
+        "The attacker already has what they typed; the smooth hand-off buys them time before you suspect anything.",
+      ],
+      why: "A seamless ending removes the moment of doubt. 'It just logged me in, so it must have been fine' is the exact feeling the redirect manufactures.",
+      flags: [
+        "You suddenly have to log in 'again' right after clicking a message link.",
+        "A brief flash to an odd address before the real site loads.",
+      ],
+      defense: [
+        "Treat 'had to log in twice after a link' as a reason to change your password immediately from the real app.",
+        "Check your account's active-sessions / login-alerts page after anything suspicious.",
+      ],
+    },
+    {
+      id: "takeover", phase: "Stage 7", title: "Account takeover & spread", icon: "🔥",
+      summary: "With working credentials, the attacker logs in and uses the account — often to attack the victim's own contacts.",
+      what: [
+        "They may change the password/recovery details to lock the owner out, read private messages, or scam the victim's friends and family from a trusted account.",
+        "A parent's account becomes a springboard: the same prize message now goes to their contacts, from someone those people trust.",
+        "Stolen logins reused on other sites (email, banking) open far bigger doors — the real reason to never reuse passwords.",
+      ],
+      why: "A message from a real, known account spreads faster and fools more people than any stranger could — the attack compounds.",
+      flags: [
+        "Friends mention odd messages 'from you'.",
+        "Login alerts from unfamiliar devices/locations; settings or recovery email changed without you.",
+      ],
+      defense: [
+        "If you suspect compromise: change the password from the real app, sign out all sessions, check recovery email/phone, enable passkeys/2FA.",
+        "Warn your contacts so the spread stops with you.",
+        "Never reuse the compromised password anywhere else — change it everywhere it was reused.",
+      ],
+    },
   ],
-  check: [
-    "Read the web address: the word right before .com is the true owner.",
-    "A padlock ≠ safe. It only means 'encrypted', not 'honest'.",
-    "Password manager won't autofill? That's a warning the site is fake.",
+  QUIZ: [
+    { q: "Which address is the REAL Facebook login page?",
+      options: ["https://facebook.com/login", "https://facebook.com.secure-login.ru/", "https://faceb00k-login.com/", "https://login-facebook-security.com/"], answer: 0,
+      explain: "Read right-to-left to find the real owner: the word just before the ending (.com) is the owner. Only the first has 'facebook' as that owner. In #2 the owner is 'secure-login.ru'; #3 uses zeros for o's; #4 is a different domain entirely." },
+    { q: "A text says: 'CONGRATS! Your child's school selected you for a 500 gift card. Claim in 2 hours: bit.ly/xz9q'. What's the biggest red flag?",
+      options: ["It mentions a gift card", "Reward + tight deadline + a shortened link you can't verify", "It was sent by SMS", "It uses capital letters"], answer: 1,
+      explain: "The combination is the tell: an unexpected reward, artificial urgency ('2 hours'), and a hidden destination (shortened link). Any one is a caution; all three together is a classic lure. Go to the school's known contact directly instead of clicking." },
+    { q: "You're on a login page. The design looks perfect. What is the single most reliable thing to check before typing your password?",
+      options: ["That there's a padlock icon", "That the logo looks correct", "The actual web address in the address bar", "That the page loaded quickly"], answer: 2,
+      explain: "Looks can be copied pixel-for-pixel; a padlock only means the connection is encrypted, not that the site is honest. The address bar — the true domain — is the ground truth a fake page cannot fake." },
+    { q: "Your password manager normally fills your Facebook login automatically, but on this page it won't offer to. What does that most likely mean?",
+      options: ["The password manager is broken", "You should type the password manually", "The page's domain doesn't match the real one — likely a fake", "Facebook changed its login"], answer: 2,
+      explain: "A password manager ties each saved login to the exact real domain. If it won't autofill, the domain is different — a strong signal you're on a look-alike. Treat the silence as a warning, not an inconvenience." },
+    { q: "Which login protection would still keep you safe even on a convincing fake page that relays your 2FA code in real time?",
+      options: ["An SMS one-time code", "A passkey or hardware security key", "A longer password", "A secret security question"], answer: 1,
+      explain: "Passkeys and hardware security keys are bound to the real website's domain, so they simply won't authenticate to a fake one — defeating even live-relay attacks. SMS codes, passwords, and security answers can all be typed into a fake page and forwarded." },
+    { q: "An email from 'Facebook Security' <alerts@fb-secure-team.com> says your account will be deleted unless you confirm your password via the button. Best response?",
+      options: ["Click the button and confirm quickly to save the account", "Reply asking if it's real", "Ignore the button; open the Facebook app yourself and check for any real alerts", "Forward it to all your friends as a warning"], answer: 2,
+      explain: "Never act through the message's own button. Reach the service independently — open the official app or type the address yourself. The sender domain (fb-secure-team.com) isn't Facebook, and real services don't ask you to 'confirm your password' by email." },
+    { q: "Right after clicking a 'prize' link and logging in, you're bounced to the normal Facebook site and asked to log in AGAIN, which works fine. What should you suspect?",
+      options: ["Nothing — it logged in, so it's fine", "Facebook was just slow", "The first page may have been fake and captured your password", "Your internet dropped"], answer: 2,
+      explain: "A redirect that makes you 'log in again' on the real site is a known cover-up move: the first (fake) page already captured your password. Change your password from the real app and sign out all sessions immediately." },
+    { q: "Which habit most reduces the damage if ONE of your passwords is ever phished?",
+      options: ["Changing your password every week", "Using a unique password for every site (e.g. via a password manager)", "Using a very long password everywhere", "Never writing passwords down"], answer: 1,
+      explain: "Unique-per-site passwords mean a single stolen login can't be reused to open your other accounts (email, bank). A password manager makes this practical. Reuse is what turns one phish into a cascade." },
+    { q: "On your phone, a link shows 'facebook.com' as the link text. How do you see where it REALLY goes before tapping?",
+      options: ["Tap it quickly and watch", "Long-press the link to preview the actual URL", "Trust the visible text", "Screenshot it"], answer: 1,
+      explain: "Link TEXT can say anything; it's not the destination. Long-press (iOS/Android) to preview the real URL without opening it. On desktop, hover to see it in the status bar." },
+    { q: "A relative's Facebook messages you a 'funny video' link that then asks you to 'log in to continue watching.' What's the safest read?",
+      options: ["It's from family, so it's safe to log in", "Their account may be compromised; don't log in via that link", "Log in but with a fake password first", "Share it onward to check if others see it too"], answer: 1,
+      explain: "A trusted account can be the attacker. Legitimate videos don't make you re-enter your Facebook password. Don't log in through the link; message your relative another way to warn them their account may be hijacked." },
+    { q: "A text: 'DHL: your parcel is held — a 2.99 customs fee is due. Pay now to avoid return: https://dhl-parcel-redelivery.info'. The fee is tiny and the logo looks right. Why is the small amount itself a trick?",
+      options: ["Small fees are always legitimate", "A tiny, 'harmless' sum lowers your guard so you'll enter card details on a fake page", "DHL never charges customs fees", "The amount doesn't matter at all"], answer: 1,
+      explain: "The goal isn't the 2.99 — it's your card number and details typed into the fake payment page. A trivial amount feels not-worth-double-checking, which is exactly the point. Carriers don't collect customs fees by random SMS link; track via the official app using the number on your real receipt." },
+    { q: "An email display name shows 'Microsoft Account Team', but the actual address is account-security@mail-ms-support.com. Which part should you trust?",
+      options: ["The display name — it says Microsoft", "The actual address — and 'mail-ms-support.com' is not microsoft.com", "Both equally", "Neither matters; read the message body"], answer: 1,
+      explain: "A display name is just a label the sender chose — it can say anything. The real address is what counts, and the true owner here is 'mail-ms-support.com', not microsoft.com. Always expand the sender to see the real address." },
+    { q: "Your phone keeps buzzing with login-approval prompts ('Approve sign-in? Yes / No') you didn't start, over and over at night. What's happening and what do you do?",
+      options: ["The app is glitching — tap Yes to make it stop", "It's MFA-fatigue / push-bombing — tap No, and change your password; the attacker already has it", "Tap Yes once to confirm it's you", "Ignore it; it'll stop on its own"], answer: 1,
+      explain: "Repeated approval prompts you didn't trigger mean someone already has your password and is spamming you hoping you'll tap 'Yes' to stop the noise. Tap No/Deny, then change that password immediately from the real app. Switch to number-matching or a passkey." },
+    { q: "A flyer has a QR code: 'Scan to confirm your parking payment.' It's stuck over the machine's original sticker. Why be cautious with QR codes?",
+      options: ["QR codes can't be malicious", "A QR code hides its destination — it can point to a fake payment/login page just like a short link", "Only emailed QR codes are risky", "QR codes always need an app to open"], answer: 1,
+      explain: "'Quishing' uses a QR code the same way phishing uses a hidden link: you can't read the destination with your eyes. A code pasted over the original is a classic swap. Preview the URL your camera shows before opening, and prefer paying through the official app or posted phone number." },
+    { q: "A login page asks you to 'confirm your identity' by granting an app called 'Doc Viewer' permission to read your email and contacts. The sign-in itself is the REAL provider's page. What's the risk?",
+      options: ["None — it's the real login page", "Consent phishing: you may be handing a malicious app ongoing access to your account without ever giving up your password", "It's safe as long as you have 2FA", "Granting access is always reversible instantly"], answer: 1,
+      explain: "This is OAuth/consent phishing. The login is genuine, but you're approving a third-party app's access — which can survive password changes and even 2FA. Only grant permissions to apps you deliberately installed and trust; review and revoke app access in your account's security settings." },
+    { q: "Which web address is a homoglyph trick (look-alike letters), not the real site?",
+      options: ["https://paypal.com/signin", "https://pаypal.com/signin", "https://paypal.com/account", "https://www.paypal.com"], answer: 1,
+      explain: "Option 2 uses a Cyrillic 'а' in place of the Latin 'a' — it looks identical but is a different domain entirely (often shown as an xn-- 'punycode' address). You usually can't spot this by eye, which is why a password manager (which won't autofill) and passkeys are your real defence." },
+    { q: "You get an urgent email, apparently from your boss: 'In a meeting — need you to buy four 100 gift cards for a client and send me the codes. Keep it quiet, I'll reimburse you.' What is this?",
+      options: ["A normal work request — act fast to help", "Business email compromise / CEO fraud — verify out-of-band before doing anything", "Safe because it mentions reimbursement", "A test you should pass by complying"], answer: 1,
+      explain: "Gift-card requests, secrecy, urgency and authority together are the signature of CEO-fraud/BEC. Money sent as gift-card codes is gone and untraceable. Verify through a known channel — call or message the person directly — before acting, no matter how senior the 'sender' appears." },
+    { q: "What does the padlock icon next to a web address actually guarantee?",
+      options: ["The website is honest and safe", "Only that the connection is encrypted — not who owns the site", "That the company is verified by the government", "That no one can phish you"], answer: 1,
+      explain: "The padlock means traffic between you and the site is encrypted. It says nothing about whether the site is honest — scammers get padlocks for their fake domains too. Judge safety by the domain name, not the padlock." },
   ],
-  protect: [
-    "Turn on passkeys / a security key — they can't be phished.",
-    "Use a different password for every site.",
-    "If you slipped: change the password in the real app, sign out all devices, tell your contacts.",
+  EXHIBITS: [
+    { id: "smishing", kind: "sms", title: "The delivery-fee text (smishing)", verdict: "phish",
+      subtitle: "One of the most common scams worldwide — it works because almost everyone is waiting for a parcel.",
+      sender: "+44 7700 900318", time: "09:42",
+      body: "DHL: Your parcel GB7731 is on hold. A customs fee of £1.99 is unpaid. Pay within 24h to avoid return: https://dhl-redelivery-fee.info/pay",
+      smsHint: "Unknown sender · message contains a link",
+      clues: [
+        { on: "+44 7700 900318", note: "A personal mobile number, not an official short-code or business sender ID." },
+        { on: "£1.99", note: "A tiny 'harmless' amount — chosen so you won't bother to double-check before paying." },
+        { on: "within 24h", note: "Manufactured urgency to stop you thinking or verifying." },
+        { on: "dhl-redelivery-fee.info", note: "Read right-to-left: the owner is 'dhl-redelivery-fee.info', NOT dhl.com. The brand word is just bait." },
+      ],
+      lesson: "Couriers don't collect customs fees by random SMS link. Don't tap it. Track the parcel in the official app or on the address printed on your real receipt." },
+    { id: "email-header", kind: "email", title: "The 'unusual login' email — read the real sender", verdict: "phish",
+      subtitle: "The body can look flawless. The truth is in the sender address and the link destination, not the logo.",
+      fromName: "Facebook Security", fromAddr: "no-reply@fb-secure-team.com", to: "you@example.com",
+      subject: "⚠ Unusual login attempt — confirm it's you",
+      bodyLines: [
+        "We detected a login to your account from a new device in Kyiv, Ukraine.",
+        "If this wasn't you, your account may be compromised. Confirm your identity within 24 hours or your account will be locked.",
+      ],
+      button: "Secure my account", linkHint: "https://facebook.account-verify.co/secure?u=you",
+      toLabel: "to", linkLabel: "Link points to:",
+      clues: [
+        { on: "no-reply@fb-secure-team.com", note: "The real owner is 'fb-secure-team.com' — not facebook.com. Display name 'Facebook Security' is just a label." },
+        { on: "locked within 24 hours", note: "Fear + deadline: the classic pressure combo." },
+        { on: "account-verify.co", note: "Owner is 'account-verify.co'. 'facebook' is only a subdomain word placed to reassure you." },
+        { on: "Secure my account", note: "Never act through the email's own button. Open the real app yourself and check its alerts." },
+      ],
+      lesson: "Expand the sender to see the true address, and hover/long-press any button to see where it really goes. Real services don't ask you to 'confirm your password' from an email link." },
+    { id: "url-anatomy", kind: "url", title: "How to read a web address in 5 seconds", verdict: "phish",
+      subtitle: "The single skill that defeats most fake pages: find the true owner of the domain.",
+      url: "https://facebook.com.secure-login.ru/login",
+      parts: [
+        { t: "https://", role: "scheme", note: "'https' + padlock only means the link is encrypted — NOT that the site is honest. Scammers get padlocks too." },
+        { t: "facebook.com.", role: "bait", note: "Bait. It looks like the brand, but it's only a prefix — note the extra dot continuing into the next part." },
+        { t: "secure-login.ru", role: "owner", note: "THE TRUE OWNER. The word just before the ending (.ru) plus that ending is who really controls this site. This is NOT Facebook." },
+        { t: "/login", role: "path", note: "Everything after the first single slash is just a page on that site — it can say anything." },
+      ],
+      lesson: "Read right-to-left: find the ending (.com, .ru, .info…), and the word immediately before it is the real owner. If that owner isn't the brand you expect, stop." },
+    { id: "mfa-fatigue", kind: "push", title: "The 2 a.m. approval prompts (MFA fatigue)", verdict: "phish",
+      subtitle: "When the attacker already has your password, the last thing standing between them and your account is this tap.",
+      app: "Account sign-in",
+      promptLines: ["Approve sign-in?", "New sign-in from Chrome on Windows · location unknown"],
+      repeats: "×7 in the last 10 minutes", deny: "Deny", approve: "Approve",
+      clues: [
+        { on: "×7 in the last 10 minutes", note: "You didn't start ANY of these. Repeated prompts = someone with your password spamming you to wear you down." },
+        { on: "location unknown", note: "A sign-in you can't account for, from a device you don't recognise." },
+        { on: "Approve sign-in?", note: "Tapping 'Approve' once hands them in. Always choose Deny/No when you didn't start it." },
+      ],
+      lesson: "Tap Deny, then change that password right away from the real app — they already have the old one. Turn on number-matching or a passkey so a stray tap can't let anyone in." },
   ],
+  CHEATSHEET: {
+    title: "The 60-second parent's guide",
+    stop: [
+      "Didn't ask for it? Prize or scary warning out of the blue → slow down.",
+      "Urgency is a weapon. 'Act now / 24 hours' is designed to stop you thinking.",
+      "Never log in from a link. Open the real app or type the address yourself.",
+    ],
+    check: [
+      "Read the web address: the word right before .com is the true owner.",
+      "A padlock ≠ safe. It only means 'encrypted', not 'honest'.",
+      "Password manager won't autofill? That's a warning the site is fake.",
+    ],
+    protect: [
+      "Turn on passkeys / a security key — they can't be phished.",
+      "Use a different password for every site.",
+      "If you slipped: change the password in the real app, sign out all devices, tell your contacts.",
+    ],
+  },
 };
+
+/* ================================================================== *
+ * FRANÇAIS
+ * ================================================================== */
+const FR = {
+  ANATOMY: [
+    {
+      id: "recon", phase: "Étape 1", title: "Choix de la cible & repérage", icon: "🎯",
+      summary: "L'attaquant choisit qui viser et rassemble des informations publiques pour rendre l'appât crédible.",
+      what: [
+        "Il choisit un groupe occupé, confiant et intéressant — par ex. les parents, qui gèrent les comptes familiaux et sont joignables via les groupes d'école et les discussions de quartier.",
+        "Il collecte des infos publiques : noms, nom de l'école, équipe d'un enfant, événements récents, photos de profil — tout ce qui fait qu'un message semble personnellement adressé.",
+        "Il achète ou réutilise une liste de numéros / e-mails, souvent fuités lors d'une fuite sans rapport.",
+      ],
+      why: "Un message qui connaît votre nom, l'école de votre enfant ou un événement récent paraît légitime. La personnalisation baisse la méfiance avant même la vraie demande.",
+      flags: [
+        "Un « cadeau » ou une « alerte » qui surgit de nulle part mais connaît un détail personnel.",
+        "Un contact sur un canal que la vraie organisation n'utilise jamais pour vous joindre.",
+      ],
+      defense: [
+        "Verrouillez vos profils sociaux ; limitez ce qui est public (amis seulement, masquez vos coordonnées).",
+        "Partez du principe que vos informations sont trouvables — « ils connaissent mon nom » ne prouve rien.",
+      ],
+    },
+    {
+      id: "lure", phase: "Étape 2", title: "L'appât (le message piège)", icon: "✉️",
+      summary: "Un message — SMS, e-mail, message privé ou WhatsApp — agite une récompense ou une menace et vous pousse à cliquer vite.",
+      what: [
+        "Accroches courantes : « Vous avez gagné une carte cadeau », « Votre compte va être désactivé », « Quelqu'un s'est connecté à votre Facebook », « Réclamez le prix scolaire de votre enfant ».",
+        "L'expéditeur est usurpé ou ressemblant : un nom affiché « Facebook Security » sur une adresse quelconque, ou un numéro qui n'est pas le vrai service.",
+        "Un lien raccourci (bit.ly, ou un domaine ressemblant) cache où mène vraiment le clic.",
+      ],
+      why: "Deux leviers font le travail : l'urgence (« agissez sous 24 h ») coupe la réflexion, et l'émotion (un prix, ou la peur pour un compte) vous donne envie d'y croire.",
+      flags: [
+        "Urgence + récompense/menace dans le même message.",
+        "Formule générique (« Cher utilisateur ») ou étrangement sur-personnalisée.",
+        "Le texte du lien et la vraie destination diffèrent — survolez (ordinateur) ou appui long (mobile) pour prévisualiser.",
+        "Petites fautes de grammaire/d'espacement, ou un logo légèrement de travers.",
+      ],
+      defense: [
+        "Ne cliquez jamais sur les liens de messages prix/alerte inattendus. Allez au site vous-même en tapant l'adresse ou via votre favori/appli.",
+        "Vérifiez par un second canal : appelez le numéro connu, ouvrez l'appli officielle.",
+        "Signalez et supprimez. Transférez les SMS suspects au numéro anti-spam de l'opérateur ; signalez le phishing dans votre messagerie.",
+      ],
+    },
+    {
+      id: "domain", phase: "Étape 3", title: "L'adresse ressemblante", icon: "🔗",
+      summary: "Le lien mène à une adresse web proche de la vraie, mais qui n'est pas la vraie.",
+      what: [
+        "Astuces : mots en plus (facebook-security-login.com), caractères remplacés (faceb00k.com), lettres ressemblantes d'autres alphabets (homoglyphes).",
+        "Le vrai nom de marque est souvent poussé dans un sous-domaine ou un chemin : facebook.com.verify-login.ru — le vrai site est verify-login.ru.",
+        "Un cadenas (HTTPS) peut tout de même s'afficher — il indique seulement que la connexion est chiffrée, pas que le site est honnête.",
+      ],
+      why: "On lit le mot familier (« facebook ») et on s'arrête. On survole les adresses ; les attaquants comptent là-dessus.",
+      flags: [
+        "Le domaine (la partie juste avant .com/.net, plus cette terminaison) n'est PAS la marque attendue.",
+        "Tirets en trop, chiffres en guise de lettres, ou terminaison de pays inhabituelle.",
+        "Le vrai domaine de connexion de Facebook est facebook.com — pas une de ses variantes.",
+      ],
+      defense: [
+        "Lisez l'adresse de droite à gauche : trouvez le .com (ou .org, etc.), et le mot juste avant est le vrai propriétaire.",
+        "Utilisez un gestionnaire de mots de passe — il refusera de remplir sur un domaine ressemblant, un avertissement clair.",
+        "Sur mobile, touchez la barre d'adresse pour voir l'URL complète ; ne vous fiez pas à la version tronquée.",
+      ],
+    },
+    {
+      id: "page", phase: "Étape 4", title: "La fausse page de connexion", icon: "🪪",
+      summary: "Une copie au pixel près de la vraie page de connexion, conçue pour vous faire taper identifiant et mot de passe.",
+      what: [
+        "Les attaquants copient l'apparence de la vraie page (souvent en enregistrant son HTML/CSS public) pour qu'elle soit visuellement identique.",
+        "Ce qu'ils NE PEUVENT PAS copier : la vraie adresse web, un certificat valide pour cette adresse, ou la confiance de votre gestionnaire de mots de passe.",
+        "La page n'a qu'un but : recevoir ce que vous tapez — l'étape suivante explique où cela part.",
+      ],
+      why: "La confiance visuelle est puissante : si ça a l'air parfaitement correct, on suppose que c'est correct, surtout sous l'urgence instillée plus tôt.",
+      flags: [
+        "La barre d'adresse est la vérité — pas l'apparence de la page. Vérifiez-la à chaque fois avant un mot de passe.",
+        "Votre gestionnaire de mots de passe ne propose pas de remplir l'identifiant enregistré.",
+        "Comportement étrange : elle « accepte » n'importe quel mot de passe, ou demande des infos que le vrai site ne demanderait jamais (numéro de carte complet, code PIN, clé 2FA).",
+      ],
+      defense: [
+        "Prenez l'habitude de vérifier la barre d'adresse avant tout mot de passe.",
+        "Activez une clé d'accès (passkey) ou une 2FA résistante au phishing (clé de sécurité) — liées au vrai domaine, elles ne fonctionnent tout simplement pas sur un faux.",
+        "En cas de doute, fermez l'onglet et joignez le service via son appli ou votre favori.",
+      ],
+      demo: true,
+    },
+    {
+      id: "capture", phase: "Étape 5", title: "Capture des identifiants (concept)", icon: "📥",
+      summary: "Tout ce que vous tapez sur la fausse page est envoyé à l'attaquant au lieu du vrai service.",
+      what: [
+        "Conceptuellement, la fausse page transmet le texte tapé à un serveur contrôlé par l'attaquant, qui l'enregistre.",
+        "Des kits plus avancés relaient votre saisie vers le vrai site en direct et transfèrent même un code 2FA à usage unique — voilà pourquoi les codes SMS seuls ne suffisent pas.",
+        "On décrit ceci uniquement pour comprendre le risque. Cet outil n'en implémente rien et ne capture rien.",
+      ],
+      why: "Au moment de la validation, la victime croit simplement se connecter. Il n'y a aucun moment de « vol » visible — c'est ce qui rend l'attaque efficace.",
+      flags: [
+        "On ne voit pas la capture se produire — raison de plus pour s'arrêter avant, au lien ou à la barre d'adresse.",
+        "On vous demande de retaper un mot de passe « car il n'a pas marché » (signe que la première saisie a été récoltée).",
+      ],
+      defense: [
+        "Une 2FA résistante au phishing (passkeys / clés de sécurité matérielles) déjoue même les kits en relais direct, car l'identifiant est lié cryptographiquement au vrai domaine.",
+        "Ne tapez jamais un mot de passe atteint en cliquant sur un lien de message.",
+        "Utilisez un mot de passe unique par site (un gestionnaire le fait) pour qu'une capture ne débloque pas les autres.",
+      ],
+    },
+    {
+      id: "redirect", phase: "Étape 6", title: "La redirection (brouiller les pistes)", icon: "↪️",
+      summary: "Après la capture, la fausse page vous renvoie vers le vrai site pour que rien ne semble anormal.",
+      what: [
+        "On vous envoie sur le site authentique — souvent sa page de connexion ou d'accueil habituelle.",
+        "Souvent vous paraissez maintenant « déconnecté », donc vous vous reconnectez sur le VRAI site et ça marche — renforçant l'idée que rien de grave n'est arrivé.",
+        "L'attaquant a déjà votre saisie ; le passage fluide lui fait gagner du temps avant que vous ne soupçonniez quoi que ce soit.",
+      ],
+      why: "Une fin sans accroc supprime le moment de doute. « Ça m'a connecté, donc c'était bon » : c'est exactement le sentiment que fabrique la redirection.",
+      flags: [
+        "Vous devez soudain vous reconnecter juste après avoir cliqué un lien de message.",
+        "Un bref passage par une adresse étrange avant le chargement du vrai site.",
+      ],
+      defense: [
+        "Considérez « j'ai dû me connecter deux fois après un lien » comme une raison de changer votre mot de passe aussitôt depuis la vraie appli.",
+        "Consultez la page sessions actives / alertes de connexion de votre compte après tout événement suspect.",
+      ],
+    },
+    {
+      id: "takeover", phase: "Étape 7", title: "Prise de contrôle & propagation", icon: "🔥",
+      summary: "Avec des identifiants valides, l'attaquant se connecte et utilise le compte — souvent pour attaquer les contacts de la victime.",
+      what: [
+        "Il peut changer le mot de passe / les infos de récupération pour exclure le propriétaire, lire les messages privés, ou arnaquer les proches depuis un compte de confiance.",
+        "Le compte d'un parent devient un tremplin : le même message de prix part vers ses contacts, de la part de quelqu'un en qui ils ont confiance.",
+        "Des identifiants volés réutilisés ailleurs (e-mail, banque) ouvrent de bien plus grandes portes — la vraie raison de ne jamais réutiliser un mot de passe.",
+      ],
+      why: "Un message venant d'un vrai compte connu se propage plus vite et trompe plus de monde qu'un inconnu — l'attaque se démultiplie.",
+      flags: [
+        "Des amis signalent des messages étranges « de votre part ».",
+        "Alertes de connexion depuis des appareils/lieux inconnus ; paramètres ou e-mail de récupération modifiés sans vous.",
+      ],
+      defense: [
+        "Si vous suspectez une compromission : changez le mot de passe depuis la vraie appli, déconnectez toutes les sessions, vérifiez e-mail/téléphone de récupération, activez passkeys/2FA.",
+        "Prévenez vos contacts pour que la propagation s'arrête avec vous.",
+        "Ne réutilisez jamais le mot de passe compromis ailleurs — changez-le partout où il était réutilisé.",
+      ],
+    },
+  ],
+  QUIZ: [
+    { q: "Quelle adresse est la VRAIE page de connexion Facebook ?",
+      options: ["https://facebook.com/login", "https://facebook.com.secure-login.ru/", "https://faceb00k-login.com/", "https://login-facebook-security.com/"], answer: 0,
+      explain: "Lisez de droite à gauche pour trouver le vrai propriétaire : le mot juste avant la terminaison (.com) est le propriétaire. Seule la première a « facebook » comme propriétaire. En #2 c'est « secure-login.ru » ; #3 utilise des zéros pour les o ; #4 est un domaine totalement différent." },
+    { q: "Un SMS dit : « FÉLICITATIONS ! L'école de votre enfant vous a sélectionné pour une carte cadeau de 500. Réclamez sous 2 h : bit.ly/xz9q ». Quel est le plus gros signal d'alerte ?",
+      options: ["Ça mentionne une carte cadeau", "Récompense + délai serré + lien raccourci invérifiable", "Ça a été envoyé par SMS", "Ça utilise des majuscules"], answer: 1,
+      explain: "C'est la combinaison qui trahit : récompense inattendue, urgence artificielle (« 2 h ») et destination cachée (lien raccourci). Chacun est une alerte ; les trois ensemble, c'est l'appât classique. Contactez l'école par son canal connu au lieu de cliquer." },
+    { q: "Vous êtes sur une page de connexion au design parfait. Quelle est la chose la plus fiable à vérifier avant de taper votre mot de passe ?",
+      options: ["La présence d'un cadenas", "Que le logo a l'air correct", "La vraie adresse web dans la barre d'adresse", "Que la page s'est chargée vite"], answer: 2,
+      explain: "L'apparence se copie au pixel près ; un cadenas signifie seulement que la connexion est chiffrée, pas que le site est honnête. La barre d'adresse — le vrai domaine — est la vérité qu'une fausse page ne peut pas falsifier." },
+    { q: "Votre gestionnaire de mots de passe remplit d'habitude votre connexion Facebook, mais sur cette page il ne le propose pas. Que signifie cela très probablement ?",
+      options: ["Le gestionnaire est en panne", "Il faut taper le mot de passe à la main", "Le domaine de la page ne correspond pas au vrai — probablement un faux", "Facebook a changé sa connexion"], answer: 2,
+      explain: "Un gestionnaire lie chaque identifiant au vrai domaine exact. S'il ne remplit pas, le domaine est différent — fort signal d'une page ressemblante. Traitez ce silence comme un avertissement, pas une gêne." },
+    { q: "Quelle protection vous garderait en sécurité même sur une fausse page convaincante qui relaie votre code 2FA en temps réel ?",
+      options: ["Un code SMS à usage unique", "Une clé d'accès (passkey) ou une clé de sécurité matérielle", "Un mot de passe plus long", "Une question secrète"], answer: 1,
+      explain: "Les passkeys et clés de sécurité matérielles sont liées au domaine du vrai site, donc elles ne s'authentifient tout simplement pas sur un faux — déjouant même les attaques en relais direct. Codes SMS, mots de passe et questions secrètes peuvent tous être tapés sur une fausse page et transférés." },
+    { q: "Un e-mail de « Facebook Security » <alerts@fb-secure-team.com> dit que votre compte sera supprimé si vous ne confirmez pas votre mot de passe via le bouton. Meilleure réaction ?",
+      options: ["Cliquer le bouton et confirmer vite pour sauver le compte", "Répondre pour demander si c'est réel", "Ignorer le bouton ; ouvrir l'appli Facebook soi-même et vérifier les vraies alertes", "Le transférer à tous vos amis en guise d'avertissement"], answer: 2,
+      explain: "N'agissez jamais via le bouton du message. Joignez le service indépendamment — ouvrez l'appli officielle ou tapez l'adresse vous-même. Le domaine expéditeur (fb-secure-team.com) n'est pas Facebook, et les vrais services ne demandent pas de « confirmer votre mot de passe » par e-mail." },
+    { q: "Juste après avoir cliqué un lien « prix » et vous être connecté, vous êtes renvoyé vers le Facebook normal et devez vous reconnecter, ce qui marche. Que soupçonner ?",
+      options: ["Rien — ça s'est connecté, donc c'est bon", "Facebook était juste lent", "La première page était peut-être fausse et a capturé votre mot de passe", "Votre connexion a coupé"], answer: 2,
+      explain: "Une redirection qui vous fait « vous reconnecter » sur le vrai site est une manœuvre de camouflage connue : la première page (fausse) a déjà capturé votre mot de passe. Changez-le depuis la vraie appli et déconnectez toutes les sessions immédiatement." },
+    { q: "Quelle habitude réduit le plus les dégâts si UN de vos mots de passe est un jour hameçonné ?",
+      options: ["Changer de mot de passe chaque semaine", "Un mot de passe unique par site (ex. via un gestionnaire)", "Un mot de passe très long partout", "Ne jamais noter ses mots de passe"], answer: 1,
+      explain: "Des mots de passe uniques par site font qu'un identifiant volé ne peut pas ouvrir vos autres comptes (e-mail, banque). Un gestionnaire rend cela pratique. La réutilisation transforme un hameçonnage en cascade." },
+    { q: "Sur votre téléphone, un lien affiche « facebook.com » comme texte. Comment voir où il mène VRAIMENT avant de toucher ?",
+      options: ["Toucher vite et regarder", "Appui long sur le lien pour prévisualiser la vraie URL", "Faire confiance au texte visible", "En faire une capture d'écran"], answer: 1,
+      explain: "Le TEXTE d'un lien peut dire n'importe quoi ; ce n'est pas la destination. Appui long (iOS/Android) pour prévisualiser la vraie URL sans l'ouvrir. Sur ordinateur, survolez pour la voir dans la barre d'état." },
+    { q: "Le Facebook d'un proche vous envoie un lien de « vidéo drôle » qui demande ensuite de « vous connecter pour continuer ». Lecture la plus sûre ?",
+      options: ["C'est la famille, donc on peut se connecter", "Son compte est peut-être piraté ; ne pas se connecter via ce lien", "Se connecter mais avec un faux mot de passe d'abord", "Le repartager pour voir si d'autres le voient"], answer: 1,
+      explain: "Un compte de confiance peut être l'attaquant. Les vraies vidéos ne font pas retaper votre mot de passe Facebook. Ne vous connectez pas via le lien ; contactez votre proche autrement pour l'avertir que son compte est peut-être détourné." },
+    { q: "Un SMS : « DHL : votre colis est retenu — des frais de douane de 2,99 sont dus. Payez pour éviter le retour : https://dhl-parcel-redelivery.info ». Les frais sont minimes et le logo a l'air bon. Pourquoi ce petit montant est-il lui-même un piège ?",
+      options: ["Les petits frais sont toujours légitimes", "Une somme minime « inoffensive » baisse votre garde pour que vous saisissiez votre carte sur une fausse page", "DHL ne facture jamais de frais de douane", "Le montant n'a aucune importance"], answer: 1,
+      explain: "Le but n'est pas les 2,99 — c'est le numéro et les détails de votre carte saisis sur la fausse page de paiement. Un montant trivial semble « pas la peine de vérifier », et c'est tout l'objectif. Les transporteurs ne collectent pas de frais de douane par lien SMS ; suivez via l'appli officielle avec le numéro de votre vrai reçu." },
+    { q: "Un nom affiché indique « Microsoft Account Team », mais l'adresse réelle est account-security@mail-ms-support.com. À quoi faire confiance ?",
+      options: ["Au nom affiché — il dit Microsoft", "À l'adresse réelle — et « mail-ms-support.com » n'est pas microsoft.com", "Aux deux également", "Ni l'un ni l'autre ; lisez le corps du message"], answer: 1,
+      explain: "Un nom affiché n'est qu'une étiquette choisie par l'expéditeur — il peut dire n'importe quoi. L'adresse réelle compte, et le vrai propriétaire ici est « mail-ms-support.com », pas microsoft.com. Dépliez toujours l'expéditeur pour voir l'adresse réelle." },
+    { q: "Votre téléphone n'arrête pas de vibrer avec des demandes d'approbation de connexion (« Approuver ? Oui / Non ») que vous n'avez pas lancées, encore et encore la nuit. Que se passe-t-il et que faire ?",
+      options: ["L'appli bugue — touchez Oui pour que ça s'arrête", "C'est la fatigue MFA / le bombardement de notifications — touchez Non, et changez votre mot de passe ; l'attaquant l'a déjà", "Touchez Oui une fois pour confirmer que c'est vous", "Ignorez ; ça s'arrêtera tout seul"], answer: 1,
+      explain: "Des demandes d'approbation répétées que vous n'avez pas déclenchées signifient que quelqu'un a déjà votre mot de passe et vous spamme en espérant un « Oui » pour faire cesser le bruit. Touchez Non/Refuser, puis changez ce mot de passe aussitôt depuis la vraie appli. Passez à la correspondance de numéros ou à une passkey." },
+    { q: "Une affiche a un QR code : « Scannez pour confirmer votre paiement de parking ». Il est collé par-dessus l'autocollant d'origine de la machine. Pourquoi se méfier des QR codes ?",
+      options: ["Les QR codes ne peuvent pas être malveillants", "Un QR code cache sa destination — il peut mener à une fausse page de paiement/connexion comme un lien raccourci", "Seuls les QR codes par e-mail sont risqués", "Les QR codes nécessitent toujours une appli"], answer: 1,
+      explain: "Le « quishing » utilise un QR code comme le phishing utilise un lien caché : impossible d'en lire la destination à l'œil. Un code collé par-dessus l'original est un échange classique. Prévisualisez l'URL affichée par l'appareil photo avant d'ouvrir, et préférez payer via l'appli officielle ou le numéro affiché." },
+    { q: "Une page de connexion vous demande de « confirmer votre identité » en accordant à une appli nommée « Doc Viewer » l'accès à vos e-mails et contacts. La connexion elle-même est la VRAIE page du fournisseur. Quel est le risque ?",
+      options: ["Aucun — c'est la vraie page de connexion", "Phishing par consentement : vous donnez peut-être à une appli malveillante un accès durable à votre compte sans jamais livrer votre mot de passe", "C'est sûr tant que vous avez la 2FA", "Accorder l'accès est toujours réversible instantanément"], answer: 1,
+      explain: "C'est du phishing OAuth / par consentement. La connexion est authentique, mais vous approuvez l'accès d'une appli tierce — qui peut survivre à un changement de mot de passe et même à la 2FA. N'accordez de permissions qu'aux applis que vous avez volontairement installées et en qui vous avez confiance ; vérifiez et révoquez les accès dans les paramètres de sécurité de votre compte." },
+    { q: "Quelle adresse web est un piège d'homoglyphe (lettres ressemblantes), pas le vrai site ?",
+      options: ["https://paypal.com/signin", "https://pаypal.com/signin", "https://paypal.com/account", "https://www.paypal.com"], answer: 1,
+      explain: "L'option 2 utilise un « а » cyrillique à la place du « a » latin — identique à l'œil mais c'est un domaine totalement différent (souvent affiché en adresse « punycode » xn--). On ne peut en général pas le repérer à l'œil, d'où l'intérêt d'un gestionnaire (qui ne remplira pas) et des passkeys." },
+    { q: "Vous recevez un e-mail urgent, apparemment de votre patron : « En réunion — achète quatre cartes cadeaux de 100 pour un client et envoie-moi les codes. Reste discret, je te rembourse. » Qu'est-ce que c'est ?",
+      options: ["Une demande de travail normale — agir vite pour aider", "Compromission d'e-mail professionnel / fraude au président — vérifier par un autre canal avant tout", "Sûr car ça mentionne un remboursement", "Un test à réussir en obéissant"], answer: 1,
+      explain: "Demandes de cartes cadeaux, secret, urgence et autorité ensemble sont la signature de la fraude au président / BEC. L'argent envoyé en codes de cartes cadeaux est perdu et intraçable. Vérifiez via un canal connu — appelez ou écrivez directement à la personne — avant d'agir, quel que soit le rang du « expéditeur »." },
+    { q: "Que garantit vraiment le cadenas à côté d'une adresse web ?",
+      options: ["Que le site est honnête et sûr", "Seulement que la connexion est chiffrée — pas qui possède le site", "Que l'entreprise est vérifiée par l'État", "Que personne ne peut vous hameçonner"], answer: 1,
+      explain: "Le cadenas signifie que le trafic entre vous et le site est chiffré. Il ne dit rien sur l'honnêteté du site — les escrocs obtiennent aussi des cadenas pour leurs faux domaines. Jugez la sûreté au nom de domaine, pas au cadenas." },
+  ],
+  EXHIBITS: [
+    { id: "smishing", kind: "sms", title: "Le SMS de frais de livraison (smishing)", verdict: "phish",
+      subtitle: "L'une des arnaques les plus répandues au monde — elle marche car presque tout le monde attend un colis.",
+      sender: "+44 7700 900318", time: "09:42",
+      body: "DHL : Votre colis GB7731 est retenu. Des frais de douane de 1,99 £ sont impayés. Payez sous 24 h pour éviter le retour : https://dhl-redelivery-fee.info/pay",
+      smsHint: "Expéditeur inconnu · le message contient un lien",
+      clues: [
+        { on: "+44 7700 900318", note: "Un numéro de mobile personnel, pas un numéro court officiel ni un identifiant d'expéditeur professionnel." },
+        { on: "1,99 £", note: "Un montant minime « inoffensif » — choisi pour que vous ne vérifiiez pas avant de payer." },
+        { on: "sous 24 h", note: "Urgence fabriquée pour vous empêcher de réfléchir ou de vérifier." },
+        { on: "dhl-redelivery-fee.info", note: "Lisez de droite à gauche : le propriétaire est « dhl-redelivery-fee.info », PAS dhl.com. Le mot de marque n'est qu'un appât." },
+      ],
+      lesson: "Les transporteurs ne collectent pas de frais de douane par lien SMS. N'y touchez pas. Suivez le colis dans l'appli officielle ou à l'adresse imprimée sur votre vrai reçu." },
+    { id: "email-header", kind: "email", title: "L'e-mail « connexion inhabituelle » — lisez le vrai expéditeur", verdict: "phish",
+      subtitle: "Le corps peut sembler impeccable. La vérité est dans l'adresse de l'expéditeur et la destination du lien, pas dans le logo.",
+      fromName: "Facebook Security", fromAddr: "no-reply@fb-secure-team.com", to: "vous@example.com",
+      subject: "⚠ Tentative de connexion inhabituelle — confirmez que c'est vous",
+      bodyLines: [
+        "Nous avons détecté une connexion à votre compte depuis un nouvel appareil à Kiev, Ukraine.",
+        "Si ce n'était pas vous, votre compte est peut-être compromis. Confirmez votre identité sous 24 heures ou votre compte sera verrouillé.",
+      ],
+      button: "Sécuriser mon compte", linkHint: "https://facebook.account-verify.co/secure?u=vous",
+      toLabel: "à", linkLabel: "Le lien pointe vers :",
+      clues: [
+        { on: "no-reply@fb-secure-team.com", note: "Le vrai propriétaire est « fb-secure-team.com » — pas facebook.com. Le nom affiché « Facebook Security » n'est qu'une étiquette." },
+        { on: "verrouillé sous 24 heures", note: "Peur + délai : le duo de pression classique." },
+        { on: "account-verify.co", note: "Le propriétaire est « account-verify.co ». « facebook » n'est qu'un mot de sous-domaine placé pour vous rassurer." },
+        { on: "Sécuriser mon compte", note: "N'agissez jamais via le bouton de l'e-mail. Ouvrez la vraie appli vous-même et vérifiez ses alertes." },
+      ],
+      lesson: "Dépliez l'expéditeur pour voir la vraie adresse, et survolez / appui long sur tout bouton pour voir où il mène vraiment. Les vrais services ne vous demandent pas de « confirmer votre mot de passe » depuis un lien d'e-mail." },
+    { id: "url-anatomy", kind: "url", title: "Lire une adresse web en 5 secondes", verdict: "phish",
+      subtitle: "La compétence unique qui déjoue la plupart des fausses pages : trouver le vrai propriétaire du domaine.",
+      url: "https://facebook.com.secure-login.ru/login",
+      parts: [
+        { t: "https://", role: "scheme", note: "« https » + cadenas signifie seulement que le lien est chiffré — PAS que le site est honnête. Les escrocs ont aussi des cadenas." },
+        { t: "facebook.com.", role: "bait", note: "Appât. Ça ressemble à la marque, mais ce n'est qu'un préfixe — notez le point en plus qui continue vers la partie suivante." },
+        { t: "secure-login.ru", role: "owner", note: "LE VRAI PROPRIÉTAIRE. Le mot juste avant la terminaison (.ru), plus cette terminaison, est qui contrôle réellement ce site. Ce n'est PAS Facebook." },
+        { t: "/login", role: "path", note: "Tout ce qui suit la première barre oblique n'est qu'une page de ce site — ça peut dire n'importe quoi." },
+      ],
+      lesson: "Lisez de droite à gauche : trouvez la terminaison (.com, .ru, .info…), et le mot juste avant est le vrai propriétaire. Si ce propriétaire n'est pas la marque attendue, arrêtez-vous." },
+    { id: "mfa-fatigue", kind: "push", title: "Les demandes d'approbation à 2 h du matin (fatigue MFA)", verdict: "phish",
+      subtitle: "Quand l'attaquant a déjà votre mot de passe, la dernière chose entre lui et votre compte, c'est ce toucher.",
+      app: "Connexion au compte",
+      promptLines: ["Approuver la connexion ?", "Nouvelle connexion depuis Chrome sur Windows · lieu inconnu"],
+      repeats: "×7 ces 10 dernières minutes", deny: "Refuser", approve: "Approuver",
+      clues: [
+        { on: "×7 ces 10 dernières minutes", note: "Vous n'avez lancé AUCUNE de ces demandes. Des demandes répétées = quelqu'un avec votre mot de passe qui vous spamme pour vous user." },
+        { on: "lieu inconnu", note: "Une connexion que vous ne pouvez pas expliquer, depuis un appareil que vous ne reconnaissez pas." },
+        { on: "Approuver la connexion ?", note: "Toucher « Approuver » une fois le fait entrer. Choisissez toujours Refuser / Non quand vous ne l'avez pas lancée." },
+      ],
+      lesson: "Touchez Refuser, puis changez ce mot de passe aussitôt depuis la vraie appli — il a déjà l'ancien. Activez la correspondance de numéros ou une passkey pour qu'un toucher involontaire ne laisse entrer personne." },
+  ],
+  CHEATSHEET: {
+    title: "Le guide des parents en 60 secondes",
+    stop: [
+      "Vous n'avez rien demandé ? Prix ou alerte effrayante surgie de nulle part → ralentissez.",
+      "L'urgence est une arme. « Agissez maintenant / 24 h » est conçu pour couper la réflexion.",
+      "Ne vous connectez jamais depuis un lien. Ouvrez la vraie appli ou tapez l'adresse vous-même.",
+    ],
+    check: [
+      "Lisez l'adresse web : le mot juste avant .com est le vrai propriétaire.",
+      "Un cadenas ≠ sûr. Il signifie seulement « chiffré », pas « honnête ».",
+      "Le gestionnaire ne remplit pas ? C'est un avertissement que le site est faux.",
+    ],
+    protect: [
+      "Activez les passkeys / une clé de sécurité — elles ne s'hameçonnent pas.",
+      "Un mot de passe différent pour chaque site.",
+      "Si vous avez glissé : changez le mot de passe dans la vraie appli, déconnectez tous les appareils, prévenez vos contacts.",
+    ],
+  },
+};
+
+/* ================================================================== *
+ * العربية
+ * ================================================================== */
+const AR = {
+  ANATOMY: [
+    {
+      id: "recon", phase: "المرحلة 1", title: "اختيار الهدف والاستطلاع", icon: "🎯",
+      summary: "يختار المهاجم من سيستهدفه ويجمع تفاصيل عامة ليجعل الطُّعم مقنعًا.",
+      what: [
+        "يختار فئة مشغولة وواثقة وقيّمة — مثل الآباء، الذين يديرون حسابات العائلة ويمكن الوصول إليهم عبر مجموعات المدرسة ومحادثات الحي.",
+        "يجمع معلومات عامة: الأسماء، اسم المدرسة، فريق الطفل، أحداث قريبة، صور الحساب — أي شيء يجعل الرسالة تبدو موجَّهة إليك شخصيًا.",
+        "يشتري أو يعيد استخدام قائمة أرقام هواتف / بريد إلكتروني، غالبًا مسرّبة من اختراق لا علاقة له بالأمر.",
+      ],
+      why: "الرسالة التي تعرف اسمك أو مدرسة طفلك أو حدثًا قريبًا تبدو موثوقة. التخصيص يُضعف الحذر قبل أن يصل الطلب الحقيقي.",
+      flags: [
+        "«جائزة» أو «تنبيه» يظهر فجأة لكنه يعرف تفصيلًا شخصيًا.",
+        "التواصل عبر قناة لا تستخدمها الجهة الحقيقية أبدًا للوصول إليك.",
+      ],
+      defense: [
+        "أغلق إعدادات حساباتك الاجتماعية؛ قلّل ما هو عام (للأصدقاء فقط، أخفِ بيانات التواصل).",
+        "افترض أن معلوماتك يمكن إيجادها — «يعرفون اسمي» ليس دليلًا على المصداقية إطلاقًا.",
+      ],
+    },
+    {
+      id: "lure", phase: "المرحلة 2", title: "الطُّعم (رسالة الإغراء)", icon: "✉️",
+      summary: "رسالة — SMS أو بريد أو رسالة خاصة أو واتساب — تلوّح بمكافأة أو تهديد وتدفعك للنقر بسرعة.",
+      what: [
+        "خطّافات شائعة: «ربحت بطاقة هدايا»، «سيُعطَّل حسابك»، «شخص سجّل الدخول إلى فيسبوكك»، «استلم جائزة مدرسة طفلك».",
+        "المُرسِل مزيَّف أو مشابه: اسم ظاهر «Facebook Security» فوق عنوان عشوائي، أو رقم ليس للخدمة الحقيقية.",
+        "رابط مختصر (bit.ly أو نطاق مشابه) يُخفي وجهة النقر الحقيقية.",
+      ],
+      why: "رافعتان تؤديان المهمة: الاستعجال («تصرّف خلال 24 ساعة») يوقف التفكير المتأني، والعاطفة (جائزة أو خوف على حساب) تجعلك تتمنى أن يكون الأمر صحيحًا.",
+      flags: [
+        "استعجال + مكافأة/تهديد في الرسالة نفسها.",
+        "تحية عامة («عزيزي المستخدم») أو مبالغة غريبة في التخصيص.",
+        "نص الرابط يختلف عن الوجهة الحقيقية — مرّر المؤشر (حاسوب) أو اضغط مطوّلًا (هاتف) للمعاينة.",
+        "أخطاء نحوية/مسافات صغيرة، أو شعار علامة مائل قليلًا.",
+      ],
+      defense: [
+        "لا تنقر أبدًا روابط رسائل الجوائز/التنبيهات غير المتوقعة. اذهب للموقع بنفسك بكتابة العنوان أو عبر المفضّلة/التطبيق.",
+        "تحقّق عبر قناة ثانية: اتصل بالرقم المعروف، افتح التطبيق الرسمي.",
+        "أبلِغ واحذف. حوّل الرسائل المشبوهة إلى رقم مكافحة الإزعاج لدى مشغّلك؛ وأبلِغ عن التصيّد في بريدك.",
+      ],
+    },
+    {
+      id: "domain", phase: "المرحلة 3", title: "العنوان المشابه", icon: "🔗",
+      summary: "يؤدي الرابط إلى عنوان ويب قريب من الحقيقي لكنه ليس الحقيقي.",
+      what: [
+        "حيل مثل: كلمات إضافية (facebook-security-login.com)، أحرف مستبدلة (faceb00k.com)، وأحرف مشابهة من أبجديات أخرى (تماثل بصري).",
+        "غالبًا يُدفع اسم العلامة الحقيقي إلى نطاق فرعي أو مسار: facebook.com.verify-login.ru — الموقع الفعلي هو verify-login.ru.",
+        "قد يظهر القفل (HTTPS) رغم ذلك — فهو يعني فقط أن الاتصال مشفَّر، لا أن الموقع صادق.",
+      ],
+      why: "يقرأ الناس الكلمة المألوفة («facebook») ويتوقفون. نحن نتصفّح العناوين بسرعة؛ والمهاجمون يعتمدون على ذلك.",
+      flags: [
+        "النطاق (الجزء الذي يسبق مباشرة ‎.com/.net‎ مع تلك النهاية) ليس العلامة المتوقعة.",
+        "شرطات إضافية، أرقام بدل أحرف، أو نهاية دولة غير معتادة.",
+        "نطاق تسجيل الدخول الحقيقي لفيسبوك هو facebook.com — وليس أي صيغة منه.",
+      ],
+      defense: [
+        "اقرأ العنوان من اليمين إلى اليسار منطقيًا: جِد النهاية (‎.com‎ أو ‎.org‎…)، والكلمة التي تسبقها مباشرةً هي المالك الحقيقي.",
+        "استخدم مدير كلمات مرور — سيرفض التعبئة التلقائية على نطاق مشابه، وهذا تحذير صريح.",
+        "على الهاتف، انقر شريط العنوان لرؤية الرابط كاملًا؛ لا تثق بالنسخة المقتطعة.",
+      ],
+    },
+    {
+      id: "page", phase: "المرحلة 4", title: "صفحة تسجيل الدخول المزيَّفة", icon: "🪪",
+      summary: "نسخة مطابقة تمامًا لشاشة الدخول الحقيقية، مصمَّمة لتجعلك تكتب اسمك وكلمة مرورك.",
+      what: [
+        "ينسخ المهاجمون مظهر الصفحة الحقيقية (غالبًا بحفظ HTML/CSS العام) لتكون مطابقة بصريًا.",
+        "ما لا يستطيعون نسخه: العنوان الحقيقي، أو شهادة صالحة لذلك العنوان، أو ثقة مدير كلمات المرور به.",
+        "مهمة الصفحة الوحيدة هي تلقّي ما تكتبه — والمرحلة التالية تشرح إلى أين يذهب.",
+      ],
+      why: "الثقة البصرية قوية: إذا بدا كل شيء صحيحًا تمامًا نفترض أنه صحيح، خصوصًا تحت الاستعجال المزروع سابقًا.",
+      flags: [
+        "شريط العنوان هو الحقيقة — لا مظهر الصفحة. تحقّق منه في كل مرة قبل كتابة كلمة المرور.",
+        "مدير كلمات المرور لا يعرض تعبئة بيانات الدخول المحفوظة.",
+        "سلوك غريب: «يقبل» أي كلمة مرور، أو يطلب معلومات لا يطلبها الموقع الحقيقي (رقم بطاقة كامل، PIN، مفتاح 2FA).",
+      ],
+      defense: [
+        "اجعل فحص شريط العنوان عادة قبل أي كلمة مرور.",
+        "فعّل مفتاح مرور (Passkey) أو 2FA مقاومة للتصيّد (مفتاح أمان) — فهي مرتبطة بالنطاق الحقيقي ولن تعمل على المزيَّف.",
+        "عند الشك، أغلق التبويب وادخل الخدمة عبر تطبيقها أو مفضّلتك.",
+      ],
+      demo: true,
+    },
+    {
+      id: "capture", phase: "المرحلة 5", title: "التقاط بيانات الدخول (مفاهيميًا)", icon: "📥",
+      summary: "كل ما تكتبه في الصفحة المزيَّفة يُرسَل إلى المهاجم بدل الخدمة الحقيقية.",
+      what: [
+        "مفاهيميًا، تُسلّم الصفحة المزيَّفة النص المكتوب إلى خادم يتحكم به المهاجم فيُسجّله.",
+        "أدوات أكثر تطورًا تنقل إدخالك إلى الموقع الحقيقي مباشرةً وتمرّر حتى رمز 2FA لمرة واحدة تُدخله — لهذا لا تكفي رموز SMS وحدها.",
+        "نشرح هذا فقط لتفهم الخطر. هذه الأداة لا تنفّذ أيًّا منه ولا تلتقط شيئًا.",
+      ],
+      why: "عند الإرسال، تظن الضحية أنها تسجّل الدخول فحسب. لا توجد لحظة «سرقة» مرئية — وهذا ما يجعله فعّالًا.",
+      flags: [
+        "لا يمكنك رؤية الالتقاط يحدث — ولهذا بالضبط يجب أن تتوقف قبله، عند الرابط أو شريط العنوان.",
+        "طلب إعادة إدخال كلمة المرور «لأنها لم تنجح» (إشارة إلى أن إدخالك الأول حُصِد).",
+      ],
+      defense: [
+        "2FA المقاومة للتصيّد (مفاتيح المرور / مفاتيح الأمان) تهزم حتى أدوات النقل المباشر، لأن بيانات الدخول مرتبطة تشفيريًا بالنطاق الحقيقي.",
+        "لا تكتب أبدًا كلمة مرور وصلت إليها بالنقر على رابط في رسالة.",
+        "استخدم كلمة مرور فريدة لكل موقع (المدير يفعل ذلك) حتى لا يفتح التقاط واحد غيره.",
+      ],
+    },
+    {
+      id: "redirect", phase: "المرحلة 6", title: "إعادة التوجيه (طمس الأثر)", icon: "↪️",
+      summary: "بعد الالتقاط، تنقلك الصفحة المزيَّفة إلى الموقع الحقيقي كي لا يبدو شيء خاطئًا.",
+      what: [
+        "تُرسَل إلى الموقع الأصلي — غالبًا صفحة دخوله أو رئيسيته المعتادة.",
+        "كثيرًا ما تبدو الآن «خارج الحساب»، فتسجّل الدخول من جديد على الموقع الحقيقي فينجح — مما يعزّز شعورك أن لا شيء سيئًا حدث.",
+        "المهاجم يملك أصلًا ما كتبته؛ والانتقال السلس يمنحه وقتًا قبل أن تشكّ في أي شيء.",
+      ],
+      why: "النهاية السلسة تمحو لحظة الشك. «لقد سجّل دخولي، إذن كان سليمًا» هو تمامًا الشعور الذي تصنعه إعادة التوجيه.",
+      flags: [
+        "تضطر فجأة لتسجيل الدخول «مرة أخرى» مباشرة بعد النقر على رابط في رسالة.",
+        "ومضة قصيرة إلى عنوان غريب قبل تحميل الموقع الحقيقي.",
+      ],
+      defense: [
+        "اعتبر «اضطررت للدخول مرتين بعد رابط» سببًا لتغيير كلمة المرور فورًا من التطبيق الحقيقي.",
+        "راجع صفحة الجلسات النشطة / تنبيهات الدخول في حسابك بعد أي أمر مريب.",
+      ],
+    },
+    {
+      id: "takeover", phase: "المرحلة 7", title: "الاستيلاء على الحساب والانتشار", icon: "🔥",
+      summary: "ببيانات دخول صالحة، يسجّل المهاجم الدخول ويستخدم الحساب — غالبًا لمهاجمة جهات اتصال الضحية.",
+      what: [
+        "قد يغيّر كلمة المرور/بيانات الاسترداد ليُقصي المالك، أو يقرأ الرسائل الخاصة، أو يحتال على الأهل والأصدقاء من حساب موثوق.",
+        "حساب أحد الوالدين يصبح منصة انطلاق: رسالة الجائزة نفسها تذهب الآن إلى جهات اتصاله، من شخص يثقون به.",
+        "بيانات دخول مسروقة أُعيد استخدامها في مواقع أخرى (بريد، بنك) تفتح أبوابًا أكبر بكثير — السبب الحقيقي لعدم إعادة استخدام كلمات المرور.",
+      ],
+      why: "رسالة من حساب حقيقي معروف تنتشر أسرع وتخدع أكثر من أي غريب — فتتضاعف الهجمة.",
+      flags: [
+        "أصدقاء يذكرون رسائل غريبة «منك».",
+        "تنبيهات دخول من أجهزة/أماكن غير مألوفة؛ تغيُّر الإعدادات أو بريد الاسترداد دون علمك.",
+      ],
+      defense: [
+        "إن شككت في الاختراق: غيّر كلمة المرور من التطبيق الحقيقي، وسجّل الخروج من كل الجلسات، وتحقّق من بريد/هاتف الاسترداد، وفعّل مفاتيح المرور/2FA.",
+        "حذّر جهات اتصالك ليتوقف الانتشار عندك.",
+        "لا تُعِد أبدًا استخدام كلمة المرور المخترقة في أي مكان — غيّرها أينما أُعيد استخدامها.",
+      ],
+    },
+  ],
+  QUIZ: [
+    { q: "أيّ عنوان هو صفحة تسجيل الدخول الحقيقية لفيسبوك؟",
+      options: ["https://facebook.com/login", "https://facebook.com.secure-login.ru/", "https://faceb00k-login.com/", "https://login-facebook-security.com/"], answer: 0,
+      explain: "جِد المالك الحقيقي: الكلمة التي تسبق النهاية (‎.com‎) مباشرةً هي المالك. الأول وحده مالكه «facebook». في #2 المالك «secure-login.ru»؛ #3 يستخدم أصفارًا بدل حرف o؛ #4 نطاق مختلف تمامًا." },
+    { q: "رسالة تقول: «مبروك! اختارتك مدرسة طفلك لبطاقة هدايا بقيمة 500. استلم خلال ساعتين: bit.ly/xz9q». ما أكبر إشارة خطر؟",
+      options: ["أنها تذكر بطاقة هدايا", "مكافأة + مهلة ضيقة + رابط مختصر لا يمكن التحقق منه", "أنها أُرسلت عبر SMS", "أنها تستخدم أحرفًا كبيرة"], answer: 1,
+      explain: "التركيبة هي الدليل: مكافأة غير متوقعة، استعجال مصطنع («ساعتان»)، ووجهة مخفية (رابط مختصر). كلٌّ وحده تحذير؛ والثلاثة معًا طُعم كلاسيكي. تواصل مع المدرسة عبر قناتها المعروفة بدل النقر." },
+    { q: "أنت على صفحة دخول تصميمها مثالي. ما أكثر شيء موثوق تتحقق منه قبل كتابة كلمة المرور؟",
+      options: ["وجود أيقونة القفل", "أن الشعار يبدو صحيحًا", "عنوان الويب الفعلي في شريط العنوان", "أن الصفحة حُمِّلت بسرعة"], answer: 2,
+      explain: "المظهر يُنسخ تمامًا؛ والقفل يعني فقط أن الاتصال مشفَّر لا أن الموقع صادق. شريط العنوان — النطاق الحقيقي — هو الحقيقة التي لا تستطيع الصفحة المزيَّفة تزويرها." },
+    { q: "عادةً يملأ مدير كلمات المرور دخول فيسبوك تلقائيًا، لكنه لا يعرض ذلك على هذه الصفحة. ماذا يعني هذا غالبًا؟",
+      options: ["المدير معطَّل", "عليك كتابة كلمة المرور يدويًا", "نطاق الصفحة لا يطابق الحقيقي — غالبًا مزيَّف", "فيسبوك غيّر صفحة دخوله"], answer: 2,
+      explain: "يربط المدير كل بيانات دخول بالنطاق الحقيقي بدقة. إن لم يملأ تلقائيًا فالنطاق مختلف — إشارة قوية لصفحة مشابهة. اعتبر صمته تحذيرًا لا إزعاجًا." },
+    { q: "أي حماية دخول تبقيك آمنًا حتى على صفحة مزيَّفة مقنعة تنقل رمز 2FA لحظيًا؟",
+      options: ["رمز SMS لمرة واحدة", "مفتاح مرور (Passkey) أو مفتاح أمان مادي", "كلمة مرور أطول", "سؤال سري"], answer: 1,
+      explain: "مفاتيح المرور ومفاتيح الأمان مرتبطة بنطاق الموقع الحقيقي، فلن تصادق على مزيَّف — مهزِمةً حتى هجمات النقل المباشر. أما رموز SMS وكلمات المرور والأسئلة السرية فيمكن كتابتها في صفحة مزيَّفة وتمريرها." },
+    { q: "بريد من «Facebook Security» ‏<alerts@fb-secure-team.com> يقول إن حسابك سيُحذف ما لم تؤكّد كلمة مرورك عبر الزر. أفضل تصرّف؟",
+      options: ["انقر الزر وأكّد بسرعة لإنقاذ الحساب", "ردّ تسأل إن كان حقيقيًا", "تجاهل الزر؛ افتح تطبيق فيسبوك بنفسك وتحقّق من أي تنبيهات حقيقية", "حوّله إلى كل أصدقائك كتحذير"], answer: 2,
+      explain: "لا تتصرّف أبدًا عبر زر الرسالة. ادخل الخدمة باستقلال — افتح التطبيق الرسمي أو اكتب العنوان بنفسك. نطاق المُرسِل (fb-secure-team.com) ليس فيسبوك، والخدمات الحقيقية لا تطلب «تأكيد كلمة المرور» عبر البريد." },
+    { q: "مباشرة بعد نقر رابط «جائزة» وتسجيل الدخول، تُنقَل إلى فيسبوك العادي ويُطلب منك الدخول مجددًا فينجح. بِمَ تشكّ؟",
+      options: ["لا شيء — سجّل الدخول إذن سليم", "فيسبوك كان بطيئًا فقط", "ربما كانت الصفحة الأولى مزيَّفة والتقطت كلمة مرورك", "انقطع الإنترنت"], answer: 2,
+      explain: "إعادة توجيه تجعلك «تدخل مجددًا» على الموقع الحقيقي حيلة تمويه معروفة: الصفحة (المزيَّفة) الأولى التقطت كلمة مرورك. غيّرها من التطبيق الحقيقي وسجّل الخروج من كل الجلسات فورًا." },
+    { q: "أي عادة تقلّل الضرر أكثر إن تسرّبت إحدى كلمات مرورك بالتصيّد؟",
+      options: ["تغيير كلمة المرور كل أسبوع", "كلمة مرور فريدة لكل موقع (مثلًا عبر مدير)", "كلمة مرور طويلة جدًا في كل مكان", "عدم كتابة كلمات المرور أبدًا"], answer: 1,
+      explain: "كلمات المرور الفريدة لكل موقع تعني أن بيانات دخول مسروقة لا تفتح حساباتك الأخرى (بريد، بنك). المدير يجعل ذلك عمليًا. إعادة الاستخدام هي ما يحوّل تصيّدًا واحدًا إلى سلسلة." },
+    { q: "على هاتفك، يظهر رابط نصّه «facebook.com». كيف ترى وجهته الحقيقية قبل النقر؟",
+      options: ["انقره بسرعة وراقب", "اضغط مطوّلًا على الرابط لمعاينة الرابط الفعلي", "ثِق بالنص الظاهر", "خذ لقطة شاشة له"], answer: 1,
+      explain: "نصّ الرابط قد يقول أي شيء؛ وليس هو الوجهة. اضغط مطوّلًا (iOS/Android) لمعاينة الرابط الحقيقي دون فتحه. على الحاسوب، مرّر المؤشر لرؤيته في شريط الحالة." },
+    { q: "فيسبوك أحد أقاربك يرسل لك رابط «فيديو مضحك» ثم يطلب «تسجيل الدخول للمتابعة». ما القراءة الأسلم؟",
+      options: ["من العائلة، إذن آمن أن أسجّل الدخول", "قد يكون حسابه مخترقًا؛ لا تسجّل الدخول عبر هذا الرابط", "سجّل الدخول لكن بكلمة مرور وهمية أولًا", "أعِد مشاركته لترى إن رآه آخرون"], answer: 1,
+      explain: "الحساب الموثوق قد يكون المهاجم. الفيديوهات الحقيقية لا تجعلك تعيد إدخال كلمة مرور فيسبوك. لا تسجّل الدخول عبر الرابط؛ راسِل قريبك بطريقة أخرى لتحذّره من أن حسابه قد يكون مُختطَفًا." },
+    { q: "رسالة: «DHL: طردك محتجز — رسوم جمركية 2.99 مستحقة. ادفع الآن لتجنّب الإرجاع: https://dhl-parcel-redelivery.info». الرسوم ضئيلة والشعار يبدو صحيحًا. لماذا المبلغ الصغير نفسه حيلة؟",
+      options: ["الرسوم الصغيرة دائمًا مشروعة", "مبلغ ضئيل «غير مؤذٍ» يُضعف حذرك لتُدخل بيانات بطاقتك في صفحة مزيَّفة", "DHL لا تفرض رسومًا جمركية أبدًا", "المبلغ لا يهم إطلاقًا"], answer: 1,
+      explain: "الهدف ليس 2.99 — بل رقم بطاقتك وبياناتها تُكتب في صفحة الدفع المزيَّفة. المبلغ التافه يبدو «لا يستحق التدقيق»، وهذا هو المقصود تمامًا. شركات الشحن لا تحصّل رسومًا جمركية عبر رابط SMS عشوائي؛ تتبّع عبر التطبيق الرسمي برقم إيصالك الحقيقي." },
+    { q: "الاسم الظاهر هو «Microsoft Account Team»، لكن العنوان الفعلي account-security@mail-ms-support.com. بأيّهما تثق؟",
+      options: ["بالاسم الظاهر — يقول Microsoft", "بالعنوان الفعلي — و«mail-ms-support.com» ليس microsoft.com", "بكليهما بالتساوي", "لا هذا ولا ذاك؛ اقرأ نصّ الرسالة"], answer: 1,
+      explain: "الاسم الظاهر مجرد لافتة اختارها المُرسِل — قد يقول أي شيء. العنوان الفعلي هو المهم، والمالك الحقيقي هنا «mail-ms-support.com» لا microsoft.com. وسّع بيانات المُرسِل دائمًا لرؤية العنوان الفعلي." },
+    { q: "يظل هاتفك يهتزّ بطلبات موافقة دخول («الموافقة على الدخول؟ نعم / لا») لم تبدأها أنت، مرارًا ليلًا. ماذا يحدث وماذا تفعل؟",
+      options: ["التطبيق مُعطَّل — انقر نعم ليتوقف", "إنها إرهاق MFA / قصف الإشعارات — انقر لا، وغيّر كلمة مرورك؛ المهاجم يملكها أصلًا", "انقر نعم مرة لتؤكّد أنك أنت", "تجاهله؛ سيتوقف وحده"], answer: 1,
+      explain: "طلبات موافقة متكررة لم تبدأها تعني أن أحدهم يملك كلمة مرورك ويزعجك على أمل أن تنقر «نعم» لإيقاف الضجيج. انقر لا/رفض، ثم غيّر كلمة المرور فورًا من التطبيق الحقيقي. انتقل إلى مطابقة الأرقام أو مفتاح مرور." },
+    { q: "ملصق فيه رمز QR: «امسح لتأكيد دفع موقف السيارة». وهو ملصوق فوق ملصق الجهاز الأصلي. لماذا الحذر من رموز QR؟",
+      options: ["رموز QR لا يمكن أن تكون خبيثة", "رمز QR يُخفي وجهته — قد يقود إلى صفحة دفع/دخول مزيَّفة مثل رابط مختصر", "فقط رموز QR في البريد خطرة", "رموز QR تحتاج دائمًا تطبيقًا لفتحها"], answer: 1,
+      explain: "«التصيّد بالرمز» يستخدم QR كما يستخدم التصيّد رابطًا مخفيًا: لا تقرأ الوجهة بعينك. رمز ملصوق فوق الأصلي استبدال كلاسيكي. عايِن الرابط الذي تُظهره الكاميرا قبل الفتح، وفضّل الدفع عبر التطبيق الرسمي أو الرقم المعلن." },
+    { q: "صفحة دخول تطلب «تأكيد هويتك» بمنح تطبيق اسمه «Doc Viewer» إذن قراءة بريدك وجهات اتصالك. وتسجيل الدخول نفسه صفحة المزوّد الحقيقية. ما الخطر؟",
+      options: ["لا خطر — إنها صفحة الدخول الحقيقية", "تصيّد بالموافقة: قد تمنح تطبيقًا خبيثًا وصولًا دائمًا لحسابك دون أن تكشف كلمة مرورك", "آمن ما دمت تملك 2FA", "منح الوصول قابل للتراجع فورًا دائمًا"], answer: 1,
+      explain: "هذا تصيّد OAuth / بالموافقة. تسجيل الدخول أصلي، لكنك توافق على وصول تطبيق طرف ثالث — وقد يبقى رغم تغيير كلمة المرور وحتى 2FA. امنح الأذونات فقط لتطبيقات ثبّتها عمدًا وتثق بها؛ وراجِع وألغِ وصول التطبيقات في إعدادات أمان حسابك." },
+    { q: "أي عنوان ويب هو حيلة تماثل بصري (أحرف مشابهة)، لا الموقع الحقيقي؟",
+      options: ["https://paypal.com/signin", "https://pаypal.com/signin", "https://paypal.com/account", "https://www.paypal.com"], answer: 1,
+      explain: "الخيار 2 يستخدم حرف «а» سيريليًا بدل «a» اللاتيني — يبدو مطابقًا لكنه نطاق مختلف تمامًا (يُعرض غالبًا كعنوان «punycode» بصيغة ‎xn--‎). لا يمكنك عادةً كشفه بالعين، ولهذا يكون مدير كلمات المرور (الذي لن يملأ) ومفاتيح المرور دفاعك الحقيقي." },
+    { q: "يصلك بريد عاجل يبدو من مديرك: «في اجتماع — اشترِ أربع بطاقات هدايا بـ100 لعميل وأرسل لي الأكواد. أبقِ الأمر سرًّا، سأعوّضك.» ما هذا؟",
+      options: ["طلب عمل عادي — تصرّف بسرعة للمساعدة", "اختراق البريد المؤسسي / احتيال المدير — تحقّق عبر قناة أخرى قبل أي شيء", "آمن لأنه ذكر التعويض", "اختبار ينبغي اجتيازه بالامتثال"], answer: 1,
+      explain: "طلبات بطاقات الهدايا والسرية والاستعجال والسلطة معًا هي بصمة احتيال المدير / BEC. المال المُرسَل كأكواد بطاقات هدايا يضيع ولا يُتعقَّب. تحقّق عبر قناة معروفة — اتصل أو راسِل الشخص مباشرة — قبل التصرّف، مهما بدا «المُرسِل» رفيع المنصب." },
+    { q: "ماذا يضمن فعلًا رمز القفل بجوار عنوان الويب؟",
+      options: ["أن الموقع صادق وآمن", "فقط أن الاتصال مشفَّر — لا مَن يملك الموقع", "أن الشركة موثَّقة من الدولة", "أن لا أحد يستطيع تصيّدك"], answer: 1,
+      explain: "القفل يعني أن حركة البيانات بينك وبين الموقع مشفّرة. لا يقول شيئًا عن صدق الموقع — المحتالون يحصلون على أقفال لنطاقاتهم المزيَّفة أيضًا. احكم على الأمان باسم النطاق لا بالقفل." },
+  ],
+  EXHIBITS: [
+    { id: "smishing", kind: "sms", title: "رسالة رسوم التوصيل (التصيّد النصي)", verdict: "phish",
+      subtitle: "من أكثر الحيل انتشارًا في العالم — تنجح لأن الجميع تقريبًا ينتظر طردًا.",
+      sender: "+44 7700 900318", time: "09:42",
+      body: "DHL: طردك GB7731 محتجز. رسوم جمركية 1.99£ غير مدفوعة. ادفع خلال 24 ساعة لتجنّب الإرجاع: https://dhl-redelivery-fee.info/pay",
+      smsHint: "مُرسِل غير معروف · الرسالة تحتوي رابطًا",
+      clues: [
+        { on: "+44 7700 900318", note: "رقم جوّال شخصي، لا رمز قصير رسمي ولا معرّف مُرسِل تجاري." },
+        { on: "1.99£", note: "مبلغ ضئيل «غير مؤذٍ» — اختير كي لا تتكبّد عناء التدقيق قبل الدفع." },
+        { on: "خلال 24 ساعة", note: "استعجال مصطنع ليمنعك من التفكير أو التحقق." },
+        { on: "dhl-redelivery-fee.info", note: "المالك هو «dhl-redelivery-fee.info» وليس dhl.com. كلمة العلامة مجرد طُعم." },
+      ],
+      lesson: "شركات الشحن لا تحصّل رسومًا جمركية عبر رابط SMS عشوائي. لا تنقره. تتبّع الطرد في التطبيق الرسمي أو بالعنوان المطبوع على إيصالك الحقيقي." },
+    { id: "email-header", kind: "email", title: "بريد «دخول غير معتاد» — اقرأ المُرسِل الحقيقي", verdict: "phish",
+      subtitle: "قد يبدو النص خاليًا من العيوب. الحقيقة في عنوان المُرسِل ووجهة الرابط، لا في الشعار.",
+      fromName: "Facebook Security", fromAddr: "no-reply@fb-secure-team.com", to: "you@example.com",
+      subject: "⚠ محاولة دخول غير معتادة — أكّد أنه أنت",
+      bodyLines: [
+        "رصدنا تسجيل دخول إلى حسابك من جهاز جديد في كييف، أوكرانيا.",
+        "إن لم تكن أنت فقد يكون حسابك مخترقًا. أكّد هويتك خلال 24 ساعة وإلا سيُقفَل حسابك.",
+      ],
+      button: "تأمين حسابي", linkHint: "https://facebook.account-verify.co/secure?u=you",
+      toLabel: "إلى", linkLabel: "الرابط يشير إلى:",
+      clues: [
+        { on: "no-reply@fb-secure-team.com", note: "المالك الحقيقي «fb-secure-team.com» لا facebook.com. والاسم الظاهر «Facebook Security» مجرد لافتة." },
+        { on: "يُقفَل خلال 24 ساعة", note: "خوف + مهلة: ثنائي الضغط الكلاسيكي." },
+        { on: "account-verify.co", note: "المالك «account-verify.co». و«facebook» مجرد كلمة نطاق فرعي وُضعت لطمأنتك." },
+        { on: "تأمين حسابي", note: "لا تتصرّف أبدًا عبر زر البريد. افتح التطبيق الحقيقي بنفسك وتحقّق من تنبيهاته." },
+      ],
+      lesson: "وسّع بيانات المُرسِل لرؤية العنوان الحقيقي، ومرّر المؤشر / اضغط مطوّلًا على أي زر لرؤية وجهته الفعلية. الخدمات الحقيقية لا تطلب «تأكيد كلمة المرور» عبر رابط بريد." },
+    { id: "url-anatomy", kind: "url", title: "كيف تقرأ عنوان ويب في 5 ثوانٍ", verdict: "phish",
+      subtitle: "المهارة الوحيدة التي تهزم معظم الصفحات المزيَّفة: إيجاد المالك الحقيقي للنطاق.",
+      url: "https://facebook.com.secure-login.ru/login",
+      parts: [
+        { t: "https://", role: "scheme", note: "«https» + القفل يعني فقط أن الرابط مشفَّر — لا أن الموقع صادق. المحتالون يحصلون على أقفال أيضًا." },
+        { t: "facebook.com.", role: "bait", note: "طُعم. يبدو كالعلامة لكنه مجرد بادئة — لاحظ النقطة الإضافية التي تتصل بالجزء التالي." },
+        { t: "secure-login.ru", role: "owner", note: "المالك الحقيقي. الكلمة التي تسبق النهاية (‎.ru‎) مع تلك النهاية هي مَن يتحكم فعلًا بهذا الموقع. هذا ليس فيسبوك." },
+        { t: "/login", role: "path", note: "كل ما بعد أول شرطة مائلة مجرد صفحة على ذلك الموقع — قد تقول أي شيء." },
+      ],
+      lesson: "اقرأ منطقيًا: جِد النهاية (‎.com، .ru، .info‎…)، والكلمة التي تسبقها مباشرةً هي المالك الحقيقي. إن لم يكن هذا المالك هو العلامة المتوقعة، فتوقّف." },
+    { id: "mfa-fatigue", kind: "push", title: "طلبات الموافقة في الثانية صباحًا (إرهاق MFA)", verdict: "phish",
+      subtitle: "حين يملك المهاجم كلمة مرورك أصلًا، يبقى هذا النقر آخر ما يفصله عن حسابك.",
+      app: "تسجيل الدخول إلى الحساب",
+      promptLines: ["الموافقة على الدخول؟", "دخول جديد من Chrome على Windows · الموقع غير معروف"],
+      repeats: "×7 في آخر 10 دقائق", deny: "رفض", approve: "موافقة",
+      clues: [
+        { on: "×7 في آخر 10 دقائق", note: "أنت لم تبدأ أيًّا منها. طلبات متكررة = شخص يملك كلمة مرورك يزعجك لإنهاكك." },
+        { on: "الموقع غير معروف", note: "دخول لا تستطيع تفسيره، من جهاز لا تعرفه." },
+        { on: "الموافقة على الدخول؟", note: "نقرة «موافقة» واحدة تُدخله. اختر دائمًا رفض/لا حين لم تبدأها." },
+      ],
+      lesson: "انقر رفض، ثم غيّر كلمة المرور فورًا من التطبيق الحقيقي — فهو يملك القديمة. فعّل مطابقة الأرقام أو مفتاح مرور كي لا تُدخِل نقرةٌ عابرة أحدًا." },
+  ],
+  CHEATSHEET: {
+    title: "دليل الآباء في 60 ثانية",
+    stop: [
+      "لم تطلبه؟ جائزة أو تحذير مخيف يظهر فجأة ← تمهّل.",
+      "الاستعجال سلاح. «تصرّف الآن / 24 ساعة» مصمَّم ليوقف تفكيرك.",
+      "لا تسجّل الدخول أبدًا من رابط. افتح التطبيق الحقيقي أو اكتب العنوان بنفسك.",
+    ],
+    check: [
+      "اقرأ عنوان الويب: الكلمة التي تسبق ‎.com‎ مباشرةً هي المالك الحقيقي.",
+      "القفل ≠ أمان. يعني فقط «مشفَّر» لا «صادق».",
+      "مدير كلمات المرور لا يملأ تلقائيًا؟ هذا تحذير بأن الموقع مزيَّف.",
+    ],
+    protect: [
+      "فعّل مفاتيح المرور / مفتاح أمان — لا يمكن تصيّدها.",
+      "كلمة مرور مختلفة لكل موقع.",
+      "إن وقعت: غيّر كلمة المرور في التطبيق الحقيقي، وسجّل الخروج من كل الأجهزة، وأخبر جهات اتصالك.",
+    ],
+  },
+};
+
+/* ================================================================== *
+ * UI chrome strings per language
+ * ================================================================== */
+window.UI = {
+  en: {
+    dir: "ltr", langName: "English",
+    brandTitle: "Phishing Awareness", brandSub: "Defensive training · offline",
+    nav: { home: "Home", anatomy: "Attack anatomy", quiz: "Spot the phish", examples: "Real examples", cheatsheet: "Parent's guide", about: "About & ethics" },
+    safety: "<b>Safe by design.</b> This tool captures <b>nothing</b>, stores nothing, and makes no internet connections. Every \"login\" here is an inert mock-up.",
+    heroPill: "Defensive security education",
+    heroTitle: "Learn how fake-login scams work — so they can't fool you.",
+    heroP1: "This trainer breaks down a credential-phishing attack step by step and then drills you on spotting the signs. It's built for parents, families, classrooms, and anyone who wants to stay safe online.",
+    heroP2: "It is a teaching tool only. It never collects a password and never connects to the internet.",
+    tiles: {
+      anatomy: "Walk through each stage of a fake-login attack — the lure, the look-alike page, the capture, the redirect — with the red flags and the defence for each.",
+      quiz: "A quick scored quiz: real vs. fake addresses, bait messages, and the habits that keep you safe. Explanations after every answer.",
+      examples: "Realistic, annotated scams — a delivery text, a fake security email, a dissected web address, MFA-fatigue prompts — with every red flag pointed out.",
+      cheatsheet: "A printable Stop / Check / Protect cheat-sheet to share with family.",
+      about: "Why this tool is safe by design, and what it deliberately does not do.",
+    },
+    anatomyTitle: "Anatomy of a fake-login attack",
+    anatomySub: "Click through the stages. Each one shows what the attacker does, why it works on people, the red flags you can see, and how to shut it down.",
+    lblWhat: "What happens", lblWhy: "Why it works ▸", lblFlags: "Red flags you can spot", lblDefense: "How to defend",
+    prev: "← Previous", next: "Next stage →", finishQuiz: "Finish → Try the quiz",
+    demoLabel: "Inert demonstration (safe)",
+    demoBanner: "⚠ SIMULATION — NOT A REAL LOGIN · nothing is captured, stored, or sent · do not type a real password",
+    demoWatermark: "TRAINING SIMULATION", demoUser: "Email or phone number", demoPass: "Password", demoLogin: "Log in",
+    demoNote: "Try typing anything and pressing Log in — see what happens.",
+    revealTitle: "☝️ Freeze — this is the teaching moment.",
+    revealP: "Nothing you typed was saved, sent, or read — this mock-up has no capture code at all. On a REAL fake page, that click would have handed your password to an attacker. Here's what would have warned you:",
+    revealItems: [
+      "The address isn't <b>facebook.com</b> — it's a look-alike (see the red part of the fake address bar above).",
+      "Your password manager would not have offered to autofill this page.",
+      "You arrived here by clicking a link in an unexpected 'prize' message — the real tell.",
+      "A passkey or security key would simply refuse to work on this domain.",
+    ],
+    quizTitle: "Spot the phish", quizSub: "Pick the best answer. You'll see an explanation after each one.",
+    qOf: (i, n) => `Question ${i} of ${n}`, scoreLbl: "Score:", why: "Why: ",
+    restart: "Restart quiz", nextQ: "Next →", seeResults: "See results →",
+    resultsTitle: "Your results", gotN: (s, t) => `You got ${s} of ${t} correct.`,
+    tryAgain: "Try again", reviewAnatomy: "Review the anatomy", parentGuide: "Parent's guide",
+    verdicts: [
+      { min: 90, v: "Phish-spotting pro 🛡️", tip: "Excellent. Share the parent's guide with someone who'd benefit." },
+      { min: 70, v: "Solid instincts 👍", tip: "Good eye. Revisit the attack anatomy for the few that slipped through." },
+      { min: 50, v: "Getting there 🧠", tip: "Worth another pass through the anatomy section — especially the address-bar and 2FA stages." },
+      { min: 0, v: "Let's build this up 🌱", tip: "No worries — start with the attack anatomy walkthrough, then try again. These skills come fast." },
+    ],
+    examplesTitle: "Real examples, pulled apart",
+    examplesSub: "These look just like the real scams people receive — because that's how you learn to recognise them. Each one is a safe mock-up with every red flag labelled. Nothing here links anywhere or collects anything.",
+    phishBadge: "⚠ PHISHING", legitBadge: "✓ LEGITIMATE",
+    cluesTitle: "Red flags, pointed out", takeaway: "Take-away: ",
+    backAnatomy: "← Back to anatomy", testYourself: "Test yourself → Spot the phish",
+    cheatSub: "Three moves that stop almost every fake-login scam. Print it, pin it to the fridge, share it.",
+    cheatStop: "① STOP", cheatCheck: "② CHECK", cheatProtect: "③ PROTECT",
+    cheatRule: "One rule to remember: ", cheatRuleBody: "Never log in from a link someone sent you. Open the real app, or type the address yourself.",
+    printBtn: "🖨️ Print this guide",
+    aboutTitle: "About & ethics", aboutSub: "A defensive education tool — and only that.",
+    aboutSafeTitle: "Safe by design",
+    aboutSafe: [
+      "<b>No capture.</b> There is no code anywhere in this app that stores, logs, or transmits a password. The one demo login discards input the instant you press the button.",
+      "<b>No network.</b> It runs on your own machine (localhost) and makes no outbound connections. You can run it with your internet switched off.",
+      "<b>No real brand assets.</b> The demo screen is a generic look-alike for teaching, clearly watermarked as a simulation.",
+    ],
+    aboutNotTitle: "What this tool deliberately will not do",
+    aboutNot: "It will not help build, host, or operate a working phishing page, clone a real site's live login, or collect anyone's credentials. Those cause real harm to real people. If you need authorised phishing-simulation exercises at work, use a sanctioned platform (e.g. GoPhish or your provider) with written management approval and informed participants.",
+    aboutIfTitle: "If you think you were phished",
+    aboutIf: [
+      "Change the account's password from the official app — not from any link.",
+      "Sign out of all sessions / devices in the account's security settings.",
+      "Turn on a passkey or security key, and check your recovery email and phone.",
+      "Change that password anywhere else you reused it.",
+      "Warn your contacts, so the scam doesn't spread from your account.",
+    ],
+  },
+  fr: {
+    dir: "ltr", langName: "Français",
+    brandTitle: "Sensibilisation au phishing", brandSub: "Formation défensive · hors ligne",
+    nav: { home: "Accueil", anatomy: "Anatomie de l'attaque", quiz: "Repérez le phishing", examples: "Exemples réels", cheatsheet: "Guide des parents", about: "À propos & éthique" },
+    safety: "<b>Sûr par conception.</b> Cet outil ne capture <b>rien</b>, ne stocke rien et ne se connecte pas à Internet. Chaque « connexion » ici est une maquette inerte.",
+    heroPill: "Éducation à la sécurité défensive",
+    heroTitle: "Comprenez les arnaques de fausse connexion — pour qu'elles ne vous trompent plus.",
+    heroP1: "Cet outil décortique une attaque de phishing d'identifiants étape par étape, puis vous entraîne à repérer les signes. Conçu pour les parents, les familles, les classes et quiconque veut rester en sécurité en ligne.",
+    heroP2: "C'est un outil pédagogique uniquement. Il ne collecte jamais de mot de passe et ne se connecte jamais à Internet.",
+    tiles: {
+      anatomy: "Parcourez chaque étape d'une attaque de fausse connexion — l'appât, la page ressemblante, la capture, la redirection — avec les signaux d'alerte et la défense de chacune.",
+      quiz: "Un quiz noté rapide : vraies vs fausses adresses, messages pièges, et les habitudes qui vous protègent. Explications après chaque réponse.",
+      examples: "Des arnaques réalistes et annotées — un SMS de livraison, un faux e-mail de sécurité, une adresse web décortiquée, des demandes de fatigue MFA — avec chaque signal d'alerte pointé.",
+      cheatsheet: "Une fiche imprimable Stop / Vérifier / Protéger à partager en famille.",
+      about: "Pourquoi cet outil est sûr par conception, et ce qu'il refuse délibérément de faire.",
+    },
+    anatomyTitle: "Anatomie d'une attaque de fausse connexion",
+    anatomySub: "Parcourez les étapes. Chacune montre ce que fait l'attaquant, pourquoi ça marche sur les gens, les signaux visibles, et comment y couper court.",
+    lblWhat: "Ce qui se passe", lblWhy: "Pourquoi ça marche ▸", lblFlags: "Signaux d'alerte repérables", lblDefense: "Comment se défendre",
+    prev: "← Précédent", next: "Étape suivante →", finishQuiz: "Terminer → Faire le quiz",
+    demoLabel: "Démonstration inerte (sûre)",
+    demoBanner: "⚠ SIMULATION — PAS UNE VRAIE CONNEXION · rien n'est capturé, stocké ni envoyé · ne tapez pas un vrai mot de passe",
+    demoWatermark: "SIMULATION DE FORMATION", demoUser: "E-mail ou numéro de téléphone", demoPass: "Mot de passe", demoLogin: "Se connecter",
+    demoNote: "Tapez n'importe quoi puis appuyez sur Se connecter — voyez ce qui se passe.",
+    revealTitle: "☝️ Stop — c'est le moment pédagogique.",
+    revealP: "Rien de ce que vous avez tapé n'a été enregistré, envoyé ni lu — cette maquette n'a aucun code de capture. Sur une VRAIE fausse page, ce clic aurait livré votre mot de passe à un attaquant. Voici ce qui aurait dû vous alerter :",
+    revealItems: [
+      "L'adresse n'est pas <b>facebook.com</b> — c'est une ressemblante (voir la partie rouge de la fausse barre d'adresse ci-dessus).",
+      "Votre gestionnaire de mots de passe n'aurait pas proposé de remplir cette page.",
+      "Vous êtes arrivé ici en cliquant un lien dans un message « prix » inattendu — le vrai indice.",
+      "Une passkey ou clé de sécurité refuserait tout simplement de fonctionner sur ce domaine.",
+    ],
+    quizTitle: "Repérez le phishing", quizSub: "Choisissez la meilleure réponse. Une explication suit chacune.",
+    qOf: (i, n) => `Question ${i} sur ${n}`, scoreLbl: "Score :", why: "Pourquoi : ",
+    restart: "Recommencer", nextQ: "Suivant →", seeResults: "Voir les résultats →",
+    resultsTitle: "Vos résultats", gotN: (s, t) => `Vous avez ${s} bonnes réponses sur ${t}.`,
+    tryAgain: "Réessayer", reviewAnatomy: "Revoir l'anatomie", parentGuide: "Guide des parents",
+    verdicts: [
+      { min: 90, v: "Pro du repérage 🛡️", tip: "Excellent. Partagez le guide des parents avec quelqu'un que ça aiderait." },
+      { min: 70, v: "Bons réflexes 👍", tip: "Bon œil. Revoyez l'anatomie pour les quelques pièges manqués." },
+      { min: 50, v: "Ça vient 🧠", tip: "Un deuxième passage par l'anatomie vaut le coup — surtout la barre d'adresse et la 2FA." },
+      { min: 0, v: "On construit ça 🌱", tip: "Pas d'inquiétude — commencez par l'anatomie, puis réessayez. Ces réflexes viennent vite." },
+    ],
+    examplesTitle: "Des exemples réels, décortiqués",
+    examplesSub: "Ils ressemblent exactement aux vraies arnaques reçues — car c'est ainsi qu'on apprend à les reconnaître. Chacun est une maquette sûre avec chaque signal d'alerte étiqueté. Rien ici ne mène nulle part ni ne collecte quoi que ce soit.",
+    phishBadge: "⚠ PHISHING", legitBadge: "✓ LÉGITIME",
+    cluesTitle: "Les signaux d'alerte, pointés", takeaway: "À retenir : ",
+    backAnatomy: "← Retour à l'anatomie", testYourself: "Testez-vous → Repérez le phishing",
+    cheatSub: "Trois gestes qui stoppent presque toutes les arnaques de fausse connexion. Imprimez, affichez, partagez.",
+    cheatStop: "① STOP", cheatCheck: "② VÉRIFIER", cheatProtect: "③ PROTÉGER",
+    cheatRule: "Une règle à retenir : ", cheatRuleBody: "Ne vous connectez jamais depuis un lien reçu. Ouvrez la vraie appli, ou tapez l'adresse vous-même.",
+    printBtn: "🖨️ Imprimer ce guide",
+    aboutTitle: "À propos & éthique", aboutSub: "Un outil d'éducation défensive — et rien d'autre.",
+    aboutSafeTitle: "Sûr par conception",
+    aboutSafe: [
+      "<b>Aucune capture.</b> Aucun code dans cette appli ne stocke, journalise ou transmet un mot de passe. La seule connexion de démo jette la saisie dès que vous appuyez sur le bouton.",
+      "<b>Aucun réseau.</b> Elle tourne sur votre machine (localhost) et ne fait aucune connexion sortante. Vous pouvez l'exécuter Internet coupé.",
+      "<b>Aucun vrai élément de marque.</b> L'écran de démo est une ressemblance générique pour l'enseignement, clairement marqué comme simulation.",
+    ],
+    aboutNotTitle: "Ce que cet outil refuse délibérément de faire",
+    aboutNot: "Il n'aidera pas à créer, héberger ou faire fonctionner une page de phishing réelle, à cloner la connexion en direct d'un vrai site, ni à collecter les identifiants de qui que ce soit. Cela nuit réellement à de vraies personnes. Pour des exercices de simulation de phishing autorisés au travail, utilisez une plateforme sanctionnée (ex. GoPhish ou votre fournisseur) avec accord écrit de la direction et participants informés.",
+    aboutIfTitle: "Si vous pensez avoir été hameçonné",
+    aboutIf: [
+      "Changez le mot de passe du compte depuis l'appli officielle — pas depuis un lien.",
+      "Déconnectez toutes les sessions / appareils dans les paramètres de sécurité du compte.",
+      "Activez une passkey ou clé de sécurité, et vérifiez votre e-mail et téléphone de récupération.",
+      "Changez ce mot de passe partout où vous l'avez réutilisé.",
+      "Prévenez vos contacts, pour que l'arnaque ne se propage pas depuis votre compte.",
+    ],
+  },
+  ar: {
+    dir: "rtl", langName: "العربية",
+    brandTitle: "التوعية بالتصيّد", brandSub: "تدريب دفاعي · دون اتصال",
+    nav: { home: "الرئيسية", anatomy: "تشريح الهجوم", quiz: "اكشف التصيّد", examples: "أمثلة واقعية", cheatsheet: "دليل الآباء", about: "حول & الأخلاقيات" },
+    safety: "<b>آمن بالتصميم.</b> هذه الأداة لا تلتقط <b>شيئًا</b>، ولا تخزّن شيئًا، ولا تتصل بالإنترنت. كل «تسجيل دخول» هنا مجرد نموذج خامل.",
+    heroPill: "تثقيف في الأمن الدفاعي",
+    heroTitle: "افهم كيف تعمل حيل الدخول المزيَّف — كي لا تخدعك.",
+    heroP1: "تفكّك هذه الأداة هجوم تصيّد بيانات الدخول خطوة بخطوة ثم تدرّبك على كشف العلامات. صُمّمت للآباء والعائلات والصفوف ولكل من يريد البقاء آمنًا على الإنترنت.",
+    heroP2: "إنها أداة تعليمية فقط. لا تجمع كلمة مرور أبدًا ولا تتصل بالإنترنت أبدًا.",
+    tiles: {
+      anatomy: "اطّلع على كل مرحلة من هجوم الدخول المزيَّف — الطُّعم، الصفحة المشابهة، الالتقاط، إعادة التوجيه — مع إشارات الخطر والدفاع لكلٍّ منها.",
+      quiz: "اختبار سريع مُقيَّم: عناوين حقيقية مقابل مزيَّفة، رسائل إغراء، والعادات التي تحميك. شرح بعد كل إجابة.",
+      examples: "حيل واقعية موضَّحة — رسالة توصيل، بريد أمان مزيَّف، عنوان ويب مُحلَّل، طلبات إرهاق MFA — مع الإشارة إلى كل علامة خطر.",
+      cheatsheet: "بطاقة قابلة للطباعة: توقّف / تحقّق / احمِ لمشاركتها مع العائلة.",
+      about: "لماذا هذه الأداة آمنة بالتصميم، وما ترفض فعله عمدًا.",
+    },
+    anatomyTitle: "تشريح هجوم الدخول المزيَّف",
+    anatomySub: "تنقّل بين المراحل. تُظهر كل واحدة ما يفعله المهاجم، ولماذا ينجح على الناس، والعلامات التي يمكنك رؤيتها، وكيف توقفه.",
+    lblWhat: "ما الذي يحدث", lblWhy: "لماذا ينجح ▸", lblFlags: "علامات خطر يمكنك كشفها", lblDefense: "كيف تدافع",
+    prev: "→ السابق", next: "المرحلة التالية ←", finishQuiz: "إنهاء → جرّب الاختبار",
+    demoLabel: "عرض توضيحي خامل (آمن)",
+    demoBanner: "⚠ محاكاة — ليست تسجيل دخول حقيقيًا · لا يُلتقَط ولا يُخزَّن ولا يُرسَل شيء · لا تكتب كلمة مرور حقيقية",
+    demoWatermark: "محاكاة تدريبية", demoUser: "البريد أو رقم الهاتف", demoPass: "كلمة المرور", demoLogin: "تسجيل الدخول",
+    demoNote: "جرّب كتابة أي شيء ثم اضغط تسجيل الدخول — وشاهد ما يحدث.",
+    revealTitle: "☝️ توقّف — هذه هي اللحظة التعليمية.",
+    revealP: "لم يُحفَظ ما كتبته ولم يُرسَل ولم يُقرَأ — هذا النموذج لا يحوي أي كود التقاط. على صفحة مزيَّفة حقيقية، كانت تلك النقرة ستسلّم كلمة مرورك لمهاجم. وهذا ما كان ينبغي أن ينبّهك:",
+    revealItems: [
+      "العنوان ليس <b>facebook.com</b> — بل مشابه (انظر الجزء الأحمر في شريط العنوان المزيَّف أعلاه).",
+      "ما كان مدير كلمات المرور ليعرض التعبئة التلقائية لهذه الصفحة.",
+      "وصلت إلى هنا بنقر رابط في رسالة «جائزة» غير متوقعة — وهذا هو الدليل الحقيقي.",
+      "مفتاح المرور أو مفتاح الأمان سيرفض ببساطة العمل على هذا النطاق.",
+    ],
+    quizTitle: "اكشف التصيّد", quizSub: "اختر أفضل إجابة. سترى شرحًا بعد كلٍّ منها.",
+    qOf: (i, n) => `السؤال ${i} من ${n}`, scoreLbl: "النتيجة:", why: "لماذا: ",
+    restart: "إعادة الاختبار", nextQ: "التالي ←", seeResults: "عرض النتائج ←",
+    resultsTitle: "نتيجتك", gotN: (s, t) => `أجبت بشكل صحيح عن ${s} من ${t}.`,
+    tryAgain: "حاول مجددًا", reviewAnatomy: "راجِع التشريح", parentGuide: "دليل الآباء",
+    verdicts: [
+      { min: 90, v: "محترف كشف التصيّد 🛡️", tip: "ممتاز. شارك دليل الآباء مع من يستفيد منه." },
+      { min: 70, v: "حدس متين 👍", tip: "عين جيدة. راجِع تشريح الهجوم للقليل الذي فاتك." },
+      { min: 50, v: "تقترب 🧠", tip: "يستحق مرورًا ثانيًا على قسم التشريح — خصوصًا شريط العنوان و2FA." },
+      { min: 0, v: "لنبنِ هذا معًا 🌱", tip: "لا تقلق — ابدأ بجولة تشريح الهجوم ثم حاول مجددًا. هذه المهارات تأتي بسرعة." },
+    ],
+    examplesTitle: "أمثلة واقعية، مُحلَّلة",
+    examplesSub: "تبدو تمامًا كالحيل الحقيقية التي يتلقّاها الناس — لأن هكذا تتعلّم كشفها. كلٌّ منها نموذج آمن مع تسمية كل علامة خطر. لا شيء هنا يقود إلى أي مكان ولا يجمع شيئًا.",
+    phishBadge: "⚠ تصيّد", legitBadge: "✓ موثوق",
+    cluesTitle: "علامات الخطر، موضَّحة", takeaway: "الخلاصة: ",
+    backAnatomy: "→ العودة إلى التشريح", testYourself: "اختبر نفسك → اكشف التصيّد",
+    cheatSub: "ثلاث خطوات توقف تقريبًا كل حيل الدخول المزيَّف. اطبعها، علّقها على الثلاجة، شاركها.",
+    cheatStop: "① توقّف", cheatCheck: "② تحقّق", cheatProtect: "③ احمِ",
+    cheatRule: "قاعدة واحدة تذكّرها: ", cheatRuleBody: "لا تسجّل الدخول أبدًا من رابط أرسله أحدهم. افتح التطبيق الحقيقي، أو اكتب العنوان بنفسك.",
+    printBtn: "🖨️ اطبع هذا الدليل",
+    aboutTitle: "حول & الأخلاقيات", aboutSub: "أداة تعليم دفاعي — لا غير.",
+    aboutSafeTitle: "آمنة بالتصميم",
+    aboutSafe: [
+      "<b>لا التقاط.</b> لا يوجد أي كود في هذا التطبيق يخزّن أو يسجّل أو ينقل كلمة مرور. نموذج الدخول الوحيد يتجاهل ما كُتب لحظة ضغطك الزر.",
+      "<b>لا شبكة.</b> يعمل على جهازك (localhost) ولا يُجري أي اتصال خارجي. يمكنك تشغيله والإنترنت مقطوع.",
+      "<b>لا عناصر علامة حقيقية.</b> شاشة العرض تشابُه عام للتعليم، موسومة بوضوح كمحاكاة.",
+    ],
+    aboutNotTitle: "ما ترفض هذه الأداة فعله عمدًا",
+    aboutNot: "لن تساعد في بناء أو استضافة أو تشغيل صفحة تصيّد عاملة، أو استنساخ صفحة دخول حيّة لموقع حقيقي، أو جمع بيانات دخول أي أحد. هذه تُلحق ضررًا حقيقيًا بأشخاص حقيقيين. إن احتجت تمارين محاكاة تصيّد مُصرَّحًا بها في العمل، فاستخدم منصة معتمَدة (مثل GoPhish أو مزوّدك) بموافقة إدارية مكتوبة ومشاركين مُطّلعين.",
+    aboutIfTitle: "إن ظننت أنك تعرّضت للتصيّد",
+    aboutIf: [
+      "غيّر كلمة مرور الحساب من التطبيق الرسمي — لا من أي رابط.",
+      "سجّل الخروج من كل الجلسات / الأجهزة في إعدادات أمان الحساب.",
+      "فعّل مفتاح مرور أو مفتاح أمان، وتحقّق من بريد وهاتف الاسترداد.",
+      "غيّر تلك الكلمة في أي مكان آخر أعدت استخدامها فيه.",
+      "حذّر جهات اتصالك كي لا تنتشر الحيلة من حسابك.",
+    ],
+  },
+};
+
+window.CONTENT = { en: EN, fr: FR, ar: AR };
+
+/* Defaults (app.js overrides these when a language is chosen). */
+window.ANATOMY = EN.ANATOMY;
+window.QUIZ = EN.QUIZ;
+window.EXHIBITS = EN.EXHIBITS;
+window.CHEATSHEET = EN.CHEATSHEET;

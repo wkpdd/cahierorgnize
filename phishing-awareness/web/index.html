@@ -12,21 +12,23 @@
       <div class="brand">
         <div class="logo">🛡️</div>
         <div>
-          <h1>Phishing Awareness</h1>
-          <p>Defensive training · offline</p>
+          <h1 id="brandTitle">Phishing Awareness</h1>
+          <p id="brandSub">Defensive training · offline</p>
         </div>
       </div>
+
+      <div class="langbar" id="langbar"><!-- language buttons injected here --></div>
+
       <nav class="nav" id="nav">
-        <button data-view="home" class="active"><span class="ico">🏠</span> Home</button>
-        <button data-view="anatomy"><span class="ico">🧩</span> Attack anatomy</button>
-        <button data-view="quiz"><span class="ico">🎯</span> Spot the phish</button>
-        <button data-view="cheatsheet"><span class="ico">📋</span> Parent's guide</button>
-        <button data-view="about"><span class="ico">ℹ️</span> About &amp; ethics</button>
+        <button data-view="home" class="active"><span class="ico">🏠</span> <span class="lbl"></span></button>
+        <button data-view="anatomy"><span class="ico">🧩</span> <span class="lbl"></span></button>
+        <button data-view="quiz"><span class="ico">🎯</span> <span class="lbl"></span></button>
+        <button data-view="examples"><span class="ico">🖼️</span> <span class="lbl"></span></button>
+        <button data-view="cheatsheet"><span class="ico">📋</span> <span class="lbl"></span></button>
+        <button data-view="about"><span class="ico">ℹ️</span> <span class="lbl"></span></button>
       </nav>
-      <div class="safety-badge">
-        <b>Safe by design.</b> This tool captures <b>nothing</b>, stores nothing,
-        and makes no internet connections. Every "login" here is an inert mock-up.
-      </div>
+
+      <div class="safety-badge" id="safetyBadge"></div>
     </aside>
 
     <main class="main" id="main"><!-- views render here --></main>

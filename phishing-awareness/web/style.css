@@ -315,3 +315,108 @@ a { color: var(--brand); }
   .app { display: block; }
   body { background: #fff; color: #000; }
 }
+
+/* ---------- Real-examples gallery ---------- */
+.exhibit { }
+.verdict {
+  font-size: 12px; font-weight: 800; letter-spacing: .04em;
+  padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+}
+.verdict.bad { color: var(--bad); background: var(--bad-bg); border: 1px solid var(--bad); }
+.verdict.good { color: var(--good); background: var(--good-bg); border: 1px solid var(--good); }
+
+.exhibit-stage {
+  display: flex; justify-content: center;
+  padding: 18px; margin: 14px 0;
+  background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* Phone / SMS */
+.phone {
+  width: 100%; max-width: 360px;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 22px; padding: 14px; box-shadow: var(--shadow);
+}
+.phone-top { display: flex; justify-content: space-between; color: var(--faint); font-size: 12px; margin-bottom: 10px; }
+.sms-from { font-weight: 700; color: var(--muted); }
+.sms-bubble {
+  background: var(--panel-2); border: 1px solid var(--border);
+  border-radius: 4px 16px 16px 16px; padding: 12px 14px;
+  font-size: 15px; line-height: 1.5; word-break: break-word;
+}
+.sms-hint { color: var(--bad); font-size: 12px; margin-top: 8px; }
+
+/* Email */
+.email { width: 100%; max-width: 560px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; box-shadow: var(--shadow); }
+.email-subject { font-size: 17px; font-weight: 700; padding: 14px 16px 8px; }
+.email-meta { padding: 0 16px 10px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.from-name { font-weight: 700; }
+.from-addr { color: var(--bad); font-family: var(--mono); font-size: 12px; }
+.to-line { color: var(--faint); font-size: 12px; margin-top: 2px; }
+.email-body { padding: 14px 16px; font-size: 14px; }
+.email-body p { margin: 0 0 10px; }
+.email-btn-row { padding: 0 16px 12px; }
+.email-btn { display: inline-block; background: var(--brand); color: #fff; font-weight: 700; padding: 10px 18px; border-radius: 8px; font-size: 14px; }
+.link-hint { padding: 10px 16px; background: var(--warn-bg); color: var(--warn); font-family: var(--mono); font-size: 12px; word-break: break-all; border-top: 1px solid var(--border); }
+
+/* URL dissector */
+.url-bar {
+  width: 100%; max-width: 640px; display: flex; flex-wrap: wrap; align-items: center;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 999px;
+  padding: 12px 18px; font-family: var(--mono); font-size: clamp(14px, 2.6vw, 19px);
+  box-shadow: var(--shadow);
+}
+.url-part { white-space: pre; }
+.url-scheme { color: var(--faint); }
+.url-bait { color: var(--muted); text-decoration: line-through dotted; }
+.url-owner { color: var(--bad); font-weight: 800; background: var(--bad-bg); padding: 2px 4px; border-radius: 4px; }
+.url-path { color: var(--faint); }
+.url-legend { width: 100%; max-width: 640px; margin-top: 14px; display: grid; gap: 8px; }
+.url-leg-row { display: flex; gap: 10px; align-items: baseline; font-size: 13px; }
+.url-chip { font-family: var(--mono); font-size: 12px; padding: 2px 6px; border-radius: 5px; white-space: nowrap; flex: none; }
+.url-chip.url-owner { color: var(--bad); }
+.url-chip.url-bait { color: var(--muted); background: var(--panel-2); }
+.url-chip.url-scheme, .url-chip.url-path { color: var(--faint); background: var(--panel-2); }
+
+/* MFA push */
+.push { width: 100%; max-width: 360px; position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 16px; box-shadow: var(--shadow); }
+.push-badge { position: absolute; top: -10px; right: 12px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
+.push-app { color: var(--muted); font-size: 13px; font-weight: 700; margin-bottom: 10px; }
+.push-title { font-size: 17px; font-weight: 700; }
+.push-sub { color: var(--faint); font-size: 13px; margin-top: 4px; }
+.push-actions { display: flex; gap: 10px; margin-top: 16px; }
+.push-deny { flex: 1; text-align: center; padding: 10px; border-radius: 10px; border: 1px solid var(--good); color: var(--good); font-weight: 800; }
+.push-approve { flex: 1; text-align: center; padding: 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); font-weight: 700; }
+
+/* Clue list */
+.clue-list li { margin-bottom: 8px; }
+.clue-on { font-family: var(--mono); font-size: 12px; color: var(--bad); background: var(--bad-bg); padding: 1px 6px; border-radius: 5px; }
+.callout.lesson { background: var(--good-bg); border: 1px solid var(--good); }
+
+/* ---------- Language switcher ---------- */
+.langbar { display: flex; gap: 6px; margin: 4px 0 14px; flex-wrap: wrap; }
+.langbtn {
+  flex: 1 1 auto; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600;
+  padding: 7px 8px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--panel-2); color: var(--muted); transition: all .15s;
+}
+.langbtn:hover { color: var(--text); border-color: var(--brand); }
+.langbtn.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+/* ---------- RTL (Arabic) ---------- */
+html[dir="rtl"] body { direction: rtl; }
+html[dir="rtl"] .sms-bubble { border-radius: 16px 4px 16px 16px; }
+html[dir="rtl"] .nav button,
+html[dir="rtl"] .cheat-col h4,
+html[dir="rtl"] .block h4 { text-align: right; }
+/* Keep technical strings (URLs, emails, phone numbers) left-to-right even in RTL. */
+html[dir="rtl"] .fakebar,
+html[dir="rtl"] .url-bar,
+html[dir="rtl"] .link-hint,
+html[dir="rtl"] .from-addr,
+html[dir="rtl"] .url-chip,
+html[dir="rtl"] .clue-on,
+html[dir="rtl"] .sms-from { direction: ltr; }
+html[dir="rtl"] .url-leg-row,
+html[dir="rtl"] .clue-list li { text-align: right; }
